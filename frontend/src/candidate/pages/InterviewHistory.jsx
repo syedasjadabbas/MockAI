@@ -137,7 +137,7 @@ const InterviewHistory = () => {
               Interview History
             </h1>
             <p className="text-xs sm:text-sm mt-1" style={{ color: 'var(--c-text-secondary)' }}>
-              Review your recorded takes, structured evaluation scoring dossiers, and timeline.
+              Every practice interview you have done, with its score and results.
             </p>
           </div>
 
@@ -235,7 +235,7 @@ const InterviewHistory = () => {
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search tracks, roles..."
+                placeholder="Search by field"
                 className="c-input pl-9 pr-7 py-1.5 rounded-md text-xs w-full"
               />
               {search && (

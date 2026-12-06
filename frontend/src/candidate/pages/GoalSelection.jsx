@@ -540,7 +540,7 @@ const GoalSelection = () => {
                   type="text"
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
-                  placeholder={stage === 'pick-domain' ? 'Or describe your role in your own words' : 'e.g. I have a nursing interview next week'}
+                  placeholder={stage === 'pick-domain' ? 'Or describe your role in your own words' : 'e.g. Nursing interview'}
                   disabled={interpreting}
                   aria-label="Message the interview setup assistant"
                   className="c-input flex-1 min-w-0 px-4 py-3 rounded-lg text-sm disabled:opacity-60"

@@ -553,8 +553,8 @@ const LandingPage = () => {
           </Reveal>
         </section>
 
-        <footer className="border-t pt-8 pb-24 sm:pb-8 mt-auto" style={{ borderColor: 'var(--c-border)', background: 'var(--c-bg)' }}>
-          <div className="c-page flex flex-col sm:flex-row items-center justify-between gap-4 text-xs" style={{ color: 'var(--c-text-muted)' }}>
+        <footer className="border-t pt-8 pb-40 sm:pb-8 mt-auto" style={{ borderColor: 'var(--c-border)', background: 'var(--c-bg)' }}>
+          <div className="c-page sm:!pr-20 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs" style={{ color: 'var(--c-text-muted)' }}>
             <div className="flex items-center gap-2">
               <span className="font-bold" style={{ color: 'var(--c-text)' }}>MockAI</span>
               <span>·</span>

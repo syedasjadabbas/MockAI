@@ -505,8 +505,8 @@ const InterviewSimulator = () => {
       <div className="space-y-6 py-2">
 
         {/* Question header: where am I, and a step bar to move between questions */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div>
+        <div className="flex items-center justify-between gap-4">
+          <div className="min-w-0">
             <p className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--c-text-muted)' }}>
               {answeredCount} of {total} answered
             </p>
@@ -848,12 +848,15 @@ const InterviewSimulator = () => {
             </div>
           </div>
 
-          {/* Camera and tips */}
-          <div className="lg:col-span-5 space-y-5">
+          {/* Camera and tips. On phones the camera view moves above the
+              question so you can see yourself while answering; the same
+              <video> element is reused, only its position changes. */}
+          <div className="contents lg:block lg:col-span-5 lg:space-y-5">
             <div
-              className="overflow-hidden relative rounded-xl border shadow-sm"
+              className={`overflow-hidden relative rounded-xl border shadow-sm lg:aspect-[4/3] ${
+                textOnly ? 'max-lg:hidden' : voiceOnly ? 'order-2 aspect-[16/7]' : 'order-first aspect-video'
+              } lg:order-none`}
               style={{
-                aspectRatio: '4/3',
                 background: 'var(--c-surface-card)',
                 borderColor: isRecording ? 'var(--c-danger)' : 'var(--c-border)',
               }}
@@ -917,7 +920,7 @@ const InterviewSimulator = () => {
               )}
             </div>
 
-            <div className="rounded-xl border p-5 space-y-3" style={{ borderColor: 'var(--c-border)', background: 'var(--c-surface)' }}>
+            <div className="order-last lg:order-none rounded-xl border p-5 space-y-3" style={{ borderColor: 'var(--c-border)', background: 'var(--c-surface)' }}>
               <div className="flex items-center gap-2">
                 <Lightbulb className="w-4 h-4" style={{ color: 'var(--c-accent)' }} />
                 <h3 className="text-sm font-bold" style={{ color: 'var(--c-text)' }}>Tips for a good answer</h3>
