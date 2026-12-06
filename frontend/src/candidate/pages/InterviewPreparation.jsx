@@ -44,12 +44,19 @@ const InterviewPreparation = () => {
   const videoRef = useRef(null);
   const streamRef = useRef(null);
   const startStepRef = useRef(null);
+  const previewRef = useRef(null);
 
-  // Once the devices work, bring the last step (and its Start button) into view.
+  // Once the devices work, bring the last step (and its Start button) into
+  // view. On phones the preview sits just above that step, so scroll to the
+  // preview instead: the visitor sees themselves and the Start button together.
   const devicesReady = micStatus === 'granted' && (mode !== 'camera' || cameraStatus === 'granted');
   useEffect(() => {
-    if (devicesReady) startStepRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (!devicesReady) return;
+    const phone = window.matchMedia('(max-width: 1023px)').matches;
+    if (phone) previewRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    else startStepRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }, [devicesReady]);
+  const previewLive = cameraStatus === 'granted' || micStatus === 'granted';
 
   // Load interview metadata
   useEffect(() => {
@@ -288,10 +295,11 @@ const InterviewPreparation = () => {
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
 
-          {/* Live preview */}
-          <div className="lg:col-span-6 space-y-3 lg:sticky lg:top-6">
+          {/* Live preview. On phones it moves between steps 2 and 3 and only
+              appears once a device is on, so the steps come first. */}
+          <div ref={previewRef} className="order-3 lg:order-none scroll-mt-20 lg:col-span-6 space-y-3 lg:sticky lg:top-6">
             <div
-              className="overflow-hidden relative rounded-xl border"
+              className={`overflow-hidden relative rounded-xl border ${previewLive ? '' : 'max-lg:hidden'}`}
               style={{ aspectRatio: '4/3', background: 'var(--c-surface-card)', borderColor: cameraStatus === 'granted' ? 'var(--c-success)' : 'var(--c-border)' }}
             >
               {cameraStatus === 'granted' ? (
@@ -347,11 +355,12 @@ const InterviewPreparation = () => {
             </p>
           </div>
 
-          {/* Setup steps */}
-          <div className="lg:col-span-6 space-y-4">
+          {/* Setup steps (on phones each step is its own grid item so the
+              preview can sit between them) */}
+          <div className="contents lg:block lg:col-span-6 lg:space-y-4">
 
             {/* 1. How will you answer? */}
-            <section className="rounded-xl border p-5 space-y-4" style={{ background: 'var(--c-surface)', borderColor: 'var(--c-border)' }}>
+            <section className="order-1 lg:order-none rounded-xl border p-5 space-y-4" style={{ background: 'var(--c-surface)', borderColor: 'var(--c-border)' }}>
               <StepTitle n={1} done={consentGiven}>How will you answer?</StepTitle>
 
               <div className="grid gap-2" role="radiogroup" aria-label="Answer mode">
@@ -417,7 +426,7 @@ const InterviewPreparation = () => {
             </section>
 
             {mode === 'text' ? (
-              <section className="rounded-xl border p-5 space-y-3" style={{ background: 'var(--c-surface)', borderColor: 'var(--c-border)' }}>
+              <section className="order-2 lg:order-none rounded-xl border p-5 space-y-3" style={{ background: 'var(--c-surface)', borderColor: 'var(--c-border)' }}>
                 <StepTitle n={2} done={false}>Start when you are ready</StepTitle>
                 <p className="text-xs leading-relaxed" style={{ color: 'var(--c-text-secondary)' }}>
                   Write each answer as you would say it. Aim for a few clear sentences with one example.
@@ -434,7 +443,7 @@ const InterviewPreparation = () => {
             ) : (
               <>
                 {/* 2. Turn on devices */}
-                <section className="rounded-xl border p-5 space-y-3" style={{ background: 'var(--c-surface)', borderColor: 'var(--c-border)', opacity: consentGiven ? 1 : 0.55 }}>
+                <section className="order-2 lg:order-none rounded-xl border p-5 space-y-3" style={{ background: 'var(--c-surface)', borderColor: 'var(--c-border)', opacity: consentGiven ? 1 : 0.55 }}>
                   <StepTitle n={2} done={devicesOn}>Turn on your {wantsCamera ? 'camera and microphone' : 'microphone'}</StepTitle>
                   <div className="divide-y" style={{ borderColor: 'var(--c-border)' }}>
                     <DeviceStatus Icon={Camera} label="Camera" status={cameraStatus} off={!wantsCamera} />
@@ -468,7 +477,7 @@ const InterviewPreparation = () => {
                 </section>
 
                 {/* 3. Quick check and start */}
-                <section ref={startStepRef} className="rounded-xl border p-5 space-y-3" style={{ background: 'var(--c-surface)', borderColor: 'var(--c-border)', opacity: devicesOn ? 1 : 0.55 }}>
+                <section ref={startStepRef} className="order-4 lg:order-none rounded-xl border p-5 space-y-3" style={{ background: 'var(--c-surface)', borderColor: 'var(--c-border)', opacity: devicesOn ? 1 : 0.55 }}>
                   <StepTitle n={3} done={false}>Quick check, then start</StepTitle>
                   <ul className="space-y-1.5 text-xs" style={{ color: 'var(--c-text-secondary)' }}>
                     {[

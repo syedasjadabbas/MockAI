@@ -33,7 +33,7 @@ const TERMS = {
   title: 'Terms of Use',
   subtitle: 'Simple rules for using MockAI. By using the site, you agree to them.',
   highlights: [
-    { icon: Sparkles, title: 'Practice only', text: 'Student FYP tool, not a recruiter.' },
+    { icon: Sparkles, title: 'Practice only', text: 'Built for interview prep, not recruiting.' },
     { icon: Scale, title: 'AI guidance', text: 'Scores are tips, not hiring verdicts.' },
     { icon: FileText, title: 'You own it', text: 'Your answers and recordings stay yours.' },
     { icon: ShieldCheck, title: 'Play fair', text: 'Only record yourself and respect limits.' },
@@ -42,10 +42,10 @@ const TERMS = {
     {
       icon: Sparkles,
       heading: 'What MockAI is',
-      preview: 'A student-built interview practice tool, not a hiring service.',
+      preview: 'An AI interview practice platform, not a hiring service.',
       body: [
         'MockAI asks practice questions for your chosen field, reviews your answers, and gives scores and feedback so you can improve.',
-        'It is a final year project by students at COMSATS University Islamabad, Lahore Campus — not a recruitment service or connected to any employer.',
+        'It is an independent interview coaching tool — not a recruitment service or connected to any employer.',
       ],
     },
     {
@@ -91,9 +91,9 @@ const TERMS = {
     {
       icon: AlertCircle,
       heading: 'No guarantee & updates',
-      preview: 'Provided "as is" as a student project and updated over time.',
+      preview: 'Provided "as is" and updated from time to time.',
       body: [
-        'As a student project, MockAI is provided as-is and may change, have bugs, go offline, or lose saved data. To the extent the law allows, we are not responsible for any loss.',
+        'MockAI is provided "as is" and may change, have bugs, go offline, or lose saved data. To the extent the law allows, we are not responsible for any loss.',
         'If we update these terms, we change the date at the top. Continuing to use MockAI means you accept the update.',
       ],
     },
@@ -286,11 +286,11 @@ const LegalPage = () => {
               </div>
 
               {/* At-a-Glance Summary Grid (4 Compact Tiles) */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-7">
+              <div className="grid grid-cols-2 gap-3 mt-7">
                 {page.highlights.map(({ icon: Icon, title, text }) => (
                   <div
                     key={title}
-                    className="flex items-start gap-3 p-4 rounded-xl border"
+                    className="flex flex-col sm:flex-row items-start gap-2.5 sm:gap-3 p-3.5 sm:p-4 rounded-xl border"
                     style={{
                       background: 'var(--c-surface-card)',
                       borderColor: 'var(--c-border)',
@@ -461,7 +461,7 @@ const LegalPage = () => {
       {/* Simple Footer */}
       <footer className="border-t py-7 mt-auto" style={{ borderColor: 'var(--c-border)' }}>
         <div className="c-page flex flex-col sm:flex-row items-center justify-between gap-3 text-xs" style={{ color: 'var(--c-text-muted)' }}>
-          <span>© {new Date().getFullYear()} MockAI · COMSATS Lahore</span>
+          <span>© {new Date().getFullYear()} MockAI</span>
           <nav className="flex items-center gap-5" aria-label="Footer">
             <Link to="/" className="hover:text-[var(--c-text)] transition-colors">Home</Link>
             <Link to="/terms" className="hover:text-[var(--c-text)] transition-colors">Terms</Link>

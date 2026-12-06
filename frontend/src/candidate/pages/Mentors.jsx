@@ -188,8 +188,8 @@ const Mentors = () => {
 
       {/* Page Header */}
       <div className="space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
+        <div className="flex items-start sm:items-center justify-between gap-4">
+          <div className="min-w-0">
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight mt-1" style={{ color: 'var(--c-text)' }}>
               Technical Mentors & Coaching
             </h1>
@@ -205,7 +205,7 @@ const Mentors = () => {
               else loadAppointments();
             }}
             disabled={loadingMentors || loadingAppointments}
-            className="self-start sm:self-auto p-2.5 sm:p-2 min-h-[40px] sm:min-h-0 rounded-lg border text-xs font-semibold flex items-center gap-1.5 transition-colors hover:border-[var(--c-border-strong)]"
+            className="shrink-0 p-2.5 sm:p-2 min-h-[40px] sm:min-h-0 rounded-lg border text-xs font-semibold flex items-center gap-1.5 transition-colors hover:border-[var(--c-border-strong)]"
             style={{
               background: 'var(--c-surface, #181818)',
               borderColor: 'var(--c-border, #2A2A2A)',
@@ -276,11 +276,11 @@ const Mentors = () => {
               }}
             >
               {/* Search Bar */}
-              <div className="relative flex-1 min-w-[240px]">
+              <div className="relative flex-1 min-w-0 sm:min-w-[240px] w-full">
                 <Search className="w-4 h-4 text-neutral-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
-                  placeholder="Search mentors by name, company, or technical topic..."
+                  placeholder="Search mentors or topics"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   className="c-input w-full pl-9 pr-8 py-2 rounded-lg text-xs"
@@ -296,11 +296,11 @@ const Mentors = () => {
               </div>
 
               {/* Specialization Filter Dropdown */}
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 w-full sm:w-auto">
                 <select
                   value={selectedSpecialization}
                   onChange={(e) => setSelectedSpecialization(e.target.value)}
-                  className="c-input px-3 py-2 rounded-lg text-xs font-medium cursor-pointer"
+                  className="c-input flex-1 sm:flex-none px-3 py-2 rounded-lg text-xs font-medium cursor-pointer"
                 >
                   {SPECIALIZATIONS.map((spec) => (
                     <option key={spec} value={spec}>
