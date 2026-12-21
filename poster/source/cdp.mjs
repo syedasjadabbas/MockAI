@@ -38,10 +38,10 @@ try {
   } else if (mode === 'poster') {
     const [html, outPng, outPdf, pngScale] = args;
     // Poster is laid out at 96 CSS px per inch: 24in x 60in = 2304 x 5760 CSS px.
-    const W = 2304, H = 5760, s = +(pngScale || 1.5625); // 1.5625 => 3600 x 9000 px = 150 DPI
+    const W = 2304, H = +(process.env.PH || 5760), s = +(pngScale || 1.5625); // 1.5625 => 3600 x 9000 px = 150 DPI
     await send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: s, mobile: false });
     await send('Page.navigate', { url: 'file:///' + path.resolve(html).replace(/\\/g, '/') });
-    await sleep(2000); await evalJs('document.fonts.ready.then(()=>true)'); await sleep(1500); console.log('contentBottom', await evalJs('document.querySelector(".team").getBoundingClientRect().bottom'), 'fonts', await evalJs('[...document.fonts].filter(f=>f.status==="loaded").map(f=>f.family+f.weight).join(",")'));
+    await sleep(2000); await evalJs('document.fonts.ready.then(()=>true)'); await sleep(1500); console.log('contentBottom', await evalJs('document.querySelector(' + JSON.stringify(process.env.PM || '.team') + ').getBoundingClientRect().bottom'), 'fonts', await evalJs('[...document.fonts].filter(f=>f.status==="loaded").map(f=>f.family+f.weight).join(",")'));
     if (outPng && outPng !== '-') { const r = await send('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 0, width: W, height: H, scale: 1 } }); fs.writeFileSync(outPng, Buffer.from(r.data, 'base64')); }
     if (outPdf && outPdf !== '-') { const r = await send('Page.printToPDF', { paperWidth: 24, paperHeight: 60, marginTop: 0, marginBottom: 0, marginLeft: 0, marginRight: 0, printBackground: true, preferCSSPageSize: true }); fs.writeFileSync(outPdf, Buffer.from(r.data, 'base64')); }
   }
