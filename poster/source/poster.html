@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>MockAI standee 24 x 60 in</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=Inter:wght@400;500;600&display=block" rel="stylesheet">
+<script src="icons.js"></script>
+<script src="tech.js"></script>
+<style>
+  /* 96 CSS px = 1 inch. Poster = 24 x 60 in = 2304 x 5760 px. */
+  @page { size: 24in 60in; margin: 0; }
+  :root { --bg: #111111; --band: #1A1A1A; --card: #1E1E1E; --line: #333333; --text: #F5F5F5; --text2: #BDBDBD; --muted: #8E8E8E; --accent: #FF6B35; --accent-soft: rgba(255,107,53,.14); }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 2304px; height: 5760px; background: var(--bg); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { font-family: 'Inter', sans-serif; color: var(--text); position: relative; overflow: hidden; }
+  .icon { display: inline-block; flex: none; }
+  .icon svg { width: 100%; height: 100%; display: block; }
+  .glow { position: absolute; left: 50%; top: 600px; width: 2600px; height: 2000px; margin-left: -1300px; background: radial-gradient(ellipse at center, rgba(255,107,53,.12) 0%, rgba(255,107,53,0) 60%); }
+
+  /* ---------- Header band (curved bottom edge) ---------- */
+  .head { position: relative; height: 600px; }
+  .head svg.wave { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .head .in { position: absolute; left: 140px; right: 140px; top: 140px; display: flex; align-items: center; gap: 56px; }
+  .cui { flex: none; width: 240px; height: 240px; border-radius: 50%; background: #fff; padding: 10px; box-shadow: 0 0 0 8px rgba(255,107,53,.9); }
+  .cui img { width: 100%; height: 100%; display: block; }
+  .uni .u { white-space: nowrap; font-family: 'Outfit'; font-weight: 800; font-size: 74px; line-height: 1.02; letter-spacing: -1px; }
+  .uni .c { font-family: 'Outfit'; font-weight: 600; font-size: 58px; color: var(--accent); margin-top: 6px; }
+  .uni .d { white-space: nowrap; font-size: 38px; color: var(--text2); margin-top: 14px; }
+  .fyp { margin-left: auto; border: 4px solid rgba(255,255,255,.22); background: rgba(255,255,255,.04); border-radius: 34px; padding: 30px 40px; text-align: center; flex: none; }
+  .fyp .t { font-family: 'Outfit'; font-weight: 700; font-size: 54px; }
+  .fyp .id { display: inline-block; margin-top: 18px; background: var(--accent); color: #111; font-family: 'Outfit'; font-weight: 800; font-size: 42px; padding: 10px 26px; border-radius: 16px; letter-spacing: .5px; white-space: nowrap; }
+  .fyp .s { font-size: 36px; color: var(--text2); margin-top: 18px; }
+
+
+  .page { position: relative; z-index: 1; padding: 0 160px; }
+
+  /* Hero: MockAI logo large and centred */
+  .hero { text-align: center; margin-top: 10px; }
+  .logo { width: 650px; display: block; margin: 0 auto; }
+  .title { font-family: 'Outfit'; font-weight: 800; font-size: 140px; line-height: 1.03; letter-spacing: -2px; margin-top: 30px; }
+  .title .a { color: var(--accent); }
+  .tagline { font-family: 'Outfit'; font-weight: 500; font-size: 68px; color: var(--text2); margin-top: 34px; }
+
+  /* Section heading tab */
+  .sec { margin-top: 115px; }
+  .tab { display: flex; align-items: center; }
+  .tab .lbl { display: flex; align-items: center; gap: 22px; background: var(--accent); color: #111; font-family: 'Outfit'; font-weight: 800; font-size: 56px; padding: 16px 74px 16px 40px; clip-path: polygon(0 0, 100% 0, calc(100% - 42px) 100%, 0 100%); border-radius: 18px 0 0 18px; }
+  .tab .lbl .icon { width: 56px; height: 56px; }
+  .tab::after { content: ''; flex: 1; height: 4px; margin-left: 40px; background: linear-gradient(90deg, var(--accent), rgba(255,107,53,0)); }
+
+  /* Laptop */
+  .laptop { width: 1360px; margin: 60px auto 0; }
+  .lid { background: #1d1d1d; border: 4px solid #3a3a3a; border-bottom: none; border-radius: 40px 40px 0 0; padding: 32px 32px 40px; }
+  .screen { aspect-ratio: 16 / 10; border-radius: 10px; overflow: hidden; }
+  .screen img { width: 100%; height: 100%; object-fit: cover; object-position: top left; display: block; }
+  .base { height: 56px; margin: 0 -100px; background: linear-gradient(180deg, #3b3b3b, #1a1a1a); border-radius: 0 0 50px 50px; position: relative; }
+  .base::before { content: ''; position: absolute; left: 50%; top: 0; width: 320px; height: 18px; margin-left: -160px; background: #222; border-radius: 0 0 18px 18px; }
+
+  /* Architecture: layered bands, label on the left, boxes on the right */
+  .arch { position: relative; margin-top: 60px; background: #171717; border: 3px solid var(--line); border-radius: 36px; padding: 30px; }
+  .arch svg.edges { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; z-index: 2; }
+  .lane { display: grid; grid-template-columns: 330px 1fr; background: #1E1E1E; border: 3px solid #2F2F2F; border-radius: 28px; }
+  .lane + .lane { margin-top: 36px; }
+  .lane .k { display: flex; flex-direction: column; justify-content: center; padding: 0 38px; border-right: 3px solid #2F2F2F; }
+  .lane .k .a { font-family: 'Outfit'; font-weight: 800; font-size: 40px; letter-spacing: 5px; color: var(--accent); }
+  .lane .k .b { font-size: 30px; color: var(--muted); margin-top: 6px; }
+  .lane .body { padding: 18px 36px; }
+  .lane.ai { background: rgba(255,107,53,.05); border: 3px dashed rgba(255,107,53,.6); }
+  .lane.ai .k { border-right-color: rgba(255,107,53,.3); }
+  .boxes { display: flex; justify-content: center; gap: 34px; }
+  .bx { position: relative; z-index: 3; display: flex; align-items: center; gap: 26px; background: #262626; border: 3px solid #3F3F3F; border-radius: 24px; padding: 18px 40px; }
+  .bx.hi { border-color: var(--accent); background: #2A211C; }
+  .bx .icon { width: 58px; height: 58px; color: var(--accent); flex: none; }
+  .bx .t { font-family: 'Outfit'; font-weight: 700; font-size: 46px; line-height: 1.1; white-space: nowrap; }
+  .bx .s { font-size: 30px; color: var(--muted); margin-top: 4px; white-space: nowrap; }
+  .lane.ai .bx { padding: 16px 30px; gap: 20px; }
+  .lane.ai .fuse { display: flex; justify-content: center; margin-top: 44px; }
+
+  /* Tools: one row, key ones only */
+  .tech { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 30px; margin-top: 70px; }
+  .tt { text-align: center; }
+  .tt .lg { height: 190px; border-radius: 30px; background: var(--card); border: 3px solid var(--line); display: flex; align-items: center; justify-content: center; }
+  .tt svg { width: 104px; height: 104px; }
+  .tt .nm { font-family: 'Outfit'; font-weight: 600; font-size: 36px; margin-top: 20px; line-height: 1.12; }
+
+  /* Team */
+  .team { display: grid; grid-template-columns: 1fr 1fr; gap: 60px; margin-top: 85px; }
+  .team .lab { font-family: 'Outfit'; font-weight: 800; font-size: 40px; letter-spacing: 6px; color: var(--accent); }
+  .team .col + .col { border-left: 3px solid var(--line); padding-left: 60px; }
+  .p { margin-top: 30px; }
+  .p .n { font-family: 'Outfit'; font-weight: 700; font-size: 58px; line-height: 1.1; }
+  .p .r { font-size: 38px; color: var(--text2); margin-top: 8px; }
+  .p .r b { color: var(--accent); font-weight: 600; }
+
+  /* ---------- Footer band (curved top edge) ---------- */
+  .foot { position: absolute; left: 0; right: 0; bottom: 0; height: 440px; z-index: 1; }
+  .foot svg.wave { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .foot .in { position: absolute; left: 140px; right: 140px; top: 190px; display: flex; justify-content: space-between; align-items: flex-start; }
+  .sdg .k { font-family: 'Outfit'; font-weight: 700; font-size: 32px; letter-spacing: 4px; color: var(--accent); }
+  .sdgs { display: flex; gap: 22px; margin-top: 22px; }
+  .g { display: flex; align-items: center; gap: 16px; background: rgba(255,255,255,.06); border: 3px solid rgba(255,255,255,.14); border-radius: 18px; padding: 12px 22px 12px 12px; }
+  .g .num { width: 68px; height: 68px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-family: 'Outfit'; font-weight: 800; font-size: 40px; color: #fff; }
+  .g .lb { font-size: 27px; font-weight: 600; line-height: 1.15; }
+  .tl { text-align: right; }
+  .tl .a { font-family: 'Outfit'; font-weight: 800; font-size: 66px; line-height: 1.1; }
+  .tl .a span { color: var(--accent); }
+  .tl .b { font-size: 30px; color: var(--muted); margin-top: 16px; }
+</style>
+</head>
+<body>
+  <div class="glow"></div>
+
+  <!-- HEADER -->
+  <header class="head">
+    <svg class="wave" viewBox="0 0 2304 600" preserveAspectRatio="none">
+      <defs><linearGradient id="hg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#232323"/><stop offset="1" stop-color="#171717"/></linearGradient></defs>
+      <path d="M0 0H2304V520C1800 575 1300 600 800 570C450 548 200 525 0 535Z" fill="url(#hg)"/>
+      <path d="M0 535C200 525 450 548 800 570C1300 600 1800 575 2304 520" fill="none" stroke="#FF6B35" stroke-width="12"/>
+      <path d="M0 505C220 497 470 518 800 540C1300 570 1800 545 2304 490" fill="none" stroke="#FF6B35" stroke-opacity=".35" stroke-width="5"/>
+    </svg>
+    <div class="in">
+      <div class="cui"><img src="cui_logo.png" alt="COMSATS University Islamabad"></div>
+      <div class="uni">
+        <div class="u">COMSATS University Islamabad</div>
+        <div class="c">Lahore Campus</div>
+        <div class="d">Department of Computer Science · BS Computer Science</div>
+      </div>
+      <div class="fyp">
+        <div class="t">Final Year Project</div>
+        <div class="id">Project ID: SP26CS43</div>
+        <div class="s">Session 2023 – 2027</div>
+      </div>
+    </div>
+  </header>
+
+  <main class="page">
+    <section class="hero">
+      <img class="logo" src="logo_crop.png" alt="MockAI">
+      <h1 class="title">AI-Powered Career<br><span class="a">Interview Coach</span></h1>
+      <p class="tagline">Practice your interview before it matters.</p>
+    </section>
+
+    <section class="sec">
+      <div class="tab"><div class="lbl"><span class="icon" data-i="monitor"></span>The Candidate Dashboard</div></div>
+      <div class="laptop">
+        <div class="lid"><div class="screen"><img src="dash.png" alt="MockAI dashboard"></div></div>
+        <div class="base"></div>
+      </div>
+    </section>
+
+    <section class="sec">
+      <div class="tab"><div class="lbl"><span class="icon" data-i="cpu"></span>System Architecture</div></div>
+      <div class="arch" id="arch">
+        <svg class="edges" id="edges"></svg>
+        <div class="lane "><div class="k"><div class="a">USERS</div><div class="b">Who uses it</div></div><div class="body"><div class="boxes"><div class="bx " id="u"><span class="icon" data-i="user"></span><div><div class="t">Candidate &amp; Admin</div><div class="s">Any web browser</div></div></div></div></div></div>
+        <div class="lane "><div class="k"><div class="a">FRONTEND</div><div class="b">What they see</div></div><div class="body"><div class="boxes"><div class="bx " id="f"><span class="icon" data-i="monitor"></span><div><div class="t">MockAI Web App</div><div class="s">React · Tailwind CSS</div></div></div></div></div></div>
+        <div class="lane "><div class="k"><div class="a">BACKEND</div><div class="b">Server</div></div><div class="body"><div class="boxes"><div class="bx hi" id="b"><span class="icon" data-i="server"></span><div><div class="t">FastAPI Server</div><div class="s">Python · REST API</div></div></div></div></div></div>
+        <div class="lane ai"><div class="k"><div class="a">AI ENGINE</div><div class="b">Per answer</div></div><div class="body"><div class="boxes"><div class="bx " id="a1"><span class="icon" data-i="audio-lines"></span><div><div class="t">Speech</div><div class="s">Google Speech</div></div></div><div class="bx " id="a2"><span class="icon" data-i="file-text"></span><div><div class="t">Content</div><div class="s">DistilBERT · BERT</div></div></div><div class="bx " id="a3"><span class="icon" data-i="scan-face"></span><div><div class="t">Vision</div><div class="s">OpenCV · DeepFace</div></div></div></div><div class="fuse"><div class="bx hi" id="fu"><span class="icon" data-i="gauge"></span><div><div class="t">Score &amp; Feedback</div><div class="s">50% content · 30% speech · 20% camera</div></div></div></div></div></div>
+        <div class="lane "><div class="k"><div class="a">DATABASE</div><div class="b">Storage</div></div><div class="body"><div class="boxes"><div class="bx " id="d"><span class="icon" data-i="database"></span><div><div class="t">MongoDB</div><div class="s">Users · interviews · results</div></div></div></div></div></div>
+      </div>
+    </section>
+
+    <section class="sec">
+      <div class="tab"><div class="lbl"><span class="icon" data-i="layers"></span>Tools &amp; Technologies</div></div>
+      <div class="tech" id="tech"></div>
+    </section>
+
+    <section class="team">
+      <div class="col">
+        <div class="lab">PROJECT TEAM</div>
+        <div class="p"><div class="n">Syed Hassan Ali Kazmi</div><div class="r">SP23-BCS-151 · <b>Group Leader</b></div></div>
+        <div class="p"><div class="n">Syed Muhammad Asjad Abbas Zaidi</div><div class="r">SP23-BCS-155</div></div>
+      </div>
+      <div class="col">
+        <div class="lab">SUPERVISED BY</div>
+        <div class="p"><div class="n">Ms. Fareeha Iftikhar</div><div class="r">Supervisor</div></div>
+        <div class="p"><div class="n">Ms. Gull Bano Anwar</div><div class="r">Co-Supervisor</div></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- FOOTER -->
+  <footer class="foot">
+    <svg class="wave" viewBox="0 0 2304 440" preserveAspectRatio="none">
+      <path d="M0 130C500 60 1000 50 1500 85C1850 110 2100 150 2304 130V440H0Z" fill="#1C1C1C"/>
+      <path d="M0 130C500 60 1000 50 1500 85C1850 110 2100 150 2304 130" fill="none" stroke="#FF6B35" stroke-width="12"/>
+      <path d="M0 158C500 88 1000 78 1500 113C1850 138 2100 178 2304 158" fill="none" stroke="#FF6B35" stroke-opacity=".35" stroke-width="5"/>
+    </svg>
+    <div class="in">
+      <div class="sdg">
+        <div class="k">SUPPORTS UN SUSTAINABLE DEVELOPMENT GOALS</div>
+        <div class="sdgs">
+          <div class="g"><div class="num" style="background:#C5192D">4</div><div class="lb">Quality<br>Education</div></div>
+          <div class="g"><div class="num" style="background:#A21942">8</div><div class="lb">Decent Work &amp;<br>Economic Growth</div></div>
+          <div class="g"><div class="num" style="background:#FD6925">9</div><div class="lb">Industry, Innovation<br>&amp; Infrastructure</div></div>
+        </div>
+      </div>
+      <div class="tl">
+        <div class="a">Practice today,<br><span>interview with confidence.</span></div>
+        <div class="b">MockAI gives practice feedback only. It is not a hiring decision.</div>
+      </div>
+    </div>
+  </footer>
+
+<script>
+  document.querySelectorAll('[data-i]').forEach((el) => {
+    el.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + (window.ICONS[el.dataset.i] || '') + '</svg>';
+  });
+  const KEEP = ['React', 'Tailwind CSS', 'Python', 'FastAPI', 'MongoDB', 'DistilBERT<br>& BERT', 'OpenCV', 'Google Speech'];
+  document.getElementById('tech').innerHTML = KEEP.map((k) => window.TECH.find((t) => t.label === k)).map((t) =>
+    `<div class="tt"><div class="lg"><svg viewBox="0 0 24 24" role="img" aria-label="${t.title}"><path fill="${t.color}" d="${t.path}"/></svg></div><div class="nm">${t.label}</div></div>`).join('');
+  function drawEdges() {
+    const arch = document.getElementById('arch'), svg = document.getElementById('edges'), A = arch.getBoundingClientRect();
+    const R = (id) => { const r = document.getElementById(id).getBoundingClientRect(); return { l: r.left - A.left, r: r.right - A.left, t: r.top - A.top, b: r.bottom - A.top, cx: (r.left + r.right) / 2 - A.left }; };
+    const c = '#FF6B35';
+    let o = `<defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="${c}"/></marker></defs>`;
+    const v = (x1, y1, x2, y2) => { const m = (y1 + y2) / 2; o += `<path d="M${x1} ${y1}V${m}H${x2}V${y2 - 4}" fill="none" stroke="${c}" stroke-width="6" stroke-linejoin="round" marker-end="url(#ah)"/>`; };
+    const u = R('u'), f = R('f'), b = R('b'), fu = R('fu'), d = R('d');
+    v(u.cx, u.b, f.cx, f.t); v(f.cx, f.b, b.cx, b.t);
+    ['a1', 'a2', 'a3'].forEach((id) => { const a = R(id); v(b.cx, b.b, a.cx, a.t); v(a.cx, a.b, fu.cx, fu.t); });
+    v(fu.cx, fu.b, d.cx, d.t);
+    svg.innerHTML = o;
+  }
+  document.fonts.ready.then(drawEdges);
+</script>
+</body>
+</html>
