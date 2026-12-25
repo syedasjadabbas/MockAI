@@ -82,61 +82,17 @@ A short [demo video](frontend/public/demo/mockai-demo.mp4) is also included in t
 
 ## Architecture
 
-```mermaid
-flowchart TB
-    U["Candidate and admin<br/>web browser"] --> F["React web app<br/>Vite, Tailwind CSS"]
-    F -->|"REST API with JWT"| B["FastAPI backend<br/>auth, interviews, admin"]
-    B <--> DB[("MongoDB")]
-    B --> S["Encrypted media storage"]
-    B --> E["Gmail SMTP<br/>codes and booking emails"]
-    B --> W["Evaluation worker"]
-    S --> W
-
-    subgraph AI["AI engine"]
-        M["FFmpeg<br/>audio and video conversion"]
-        A["Speech to text<br/>Google Speech"]
-        N["Content<br/>DistilBERT and BERT-CoLA"]
-        D["Delivery<br/>pace, pauses, fillers"]
-        V["Vision<br/>YuNet, DeepFace, FERPlus, MediaPipe"]
-        X["Multimodal fusion<br/>50 / 30 / 20"]
-        M --> A
-        A --> N
-        A --> D
-        M --> D
-        M --> V
-        N --> X
-        D --> X
-        V --> X
-    end
-
-    W --> M
-    X --> R["Scores, insights and feedback"]
-    R --> DB
-
-    classDef accent fill:#FF6B35,stroke:#FF6B35,color:#111111
-    class B,X accent
-```
+<img src="docs/images/architecture.png" alt="System architecture: the React app calls the FastAPI backend, which stores data in MongoDB and encrypted media storage, sends email, and runs an evaluation worker. The AI engine converts media, transcribes speech, scores content, delivery and vision, and combines them 50/30/20." width="100%">
 
 ### Interview flow
 
-```mermaid
-flowchart LR
-    G["1. Goal"] --> P["2. Prepare"] --> I["3. Interview"] --> C["4. Processing"] --> R["5. Results"] --> K["6. Feedback"]
-    K -.->|"practise again"| G
-```
+<img src="docs/images/interview-flow.png" alt="Interview flow: goal, prepare, interview, processing, results, feedback, then practise again" width="100%">
 
 Each spoken answer is analysed in the background as soon as it is uploaded, so most of the work is done before the interview ends. An interrupted evaluation is resumed automatically.
 
 ## How scoring works
 
-```mermaid
-%%{init: {'theme': 'base', 'themeVariables': {'pie1': '#FF6B35', 'pie2': '#FFA680', 'pie3': '#FFD9C7', 'pieStrokeColor': '#ffffff', 'pieOuterStrokeColor': '#ffffff', 'pieSectionTextColor': '#111111', 'pieTitleTextColor': '#808080', 'pieLegendTextColor': '#808080'}}}%%
-pie showData
-    title Question score when all three signals are available
-    "Content: what you said" : 50
-    "Speech: how you said it" : 30
-    "Vision: how you came across" : 20
-```
+<img src="docs/images/scoring.png" alt="Question score when all three signals are available: content 50%, speech 30%, vision 20%" width="100%">
 
 **1. Each answer is scored on the signals that are available.** If a device isn't used, its weight is shared between the others:
 

@@ -1,0 +1,32 @@
+flowchart TB
+    U["Candidate and admin<br/>web browser"] --> F["React web app<br/>Vite, Tailwind CSS"]
+    F -->|"REST API with JWT"| B["FastAPI backend<br/>auth, interviews, admin"]
+    B <--> DB[("MongoDB")]
+    B --> S["Encrypted media storage"]
+    B --> E["Gmail SMTP<br/>codes and booking emails"]
+    B --> W["Evaluation worker"]
+    S --> W
+
+    subgraph AI["AI engine"]
+        M["FFmpeg<br/>audio and video conversion"]
+        A["Speech to text<br/>Google Speech"]
+        N["Content<br/>DistilBERT and BERT-CoLA"]
+        D["Delivery<br/>pace, pauses, fillers"]
+        V["Vision<br/>YuNet, DeepFace, FERPlus, MediaPipe"]
+        X["Multimodal fusion<br/>50 / 30 / 20"]
+        M --> A
+        A --> N
+        A --> D
+        M --> D
+        M --> V
+        N --> X
+        D --> X
+        V --> X
+    end
+
+    W --> AI
+    X --> R["Scores, insights and feedback"]
+    R --> DB
+
+    classDef accent fill:#FF6B35,stroke:#FF6B35,color:#111111
+    class B,X accent
