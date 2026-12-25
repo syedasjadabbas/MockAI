@@ -1,318 +1,373 @@
-# 🤖 MockAI
+<div align="center">
 
-## AI-Powered Career Interview Coach
+<img src="docs/images/banner.png" alt="MockAI: AI-Powered Career Interview Coach" width="100%">
 
-MockAI is an advanced, multimodal artificial intelligence web application engineered to simulate realistic job interviews and provide candidates with structured, explainable, and difficulty-weighted performance evaluations.
+<br><br>
 
-The platform analyzes candidate responses across three core communication dimensions:
+![React](https://img.shields.io/badge/React_18-20232A?style=for-the-badge&logo=react&logoColor=61DAFB)
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white)
+![Python](https://img.shields.io/badge/Python_3.11-3776AB?style=for-the-badge&logo=python&logoColor=white)
+![MongoDB](https://img.shields.io/badge/MongoDB-47A248?style=for-the-badge&logo=mongodb&logoColor=white)
+![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white)
 
-- 🧠 **Natural Language Processing (NLP)**: Semantic accuracy, conceptual depth, and rubric alignment.
-- 🎙️ **Speech & Acoustic Delivery**: Speaking tempo (WPM), acoustic pauses, hesitations, conversational fillers, and delivery fluency.
-- 👤 **Computer Vision & Facial Behavior**: Face localization, 8-class facial emotion distributions, baseline vs. secondary emotional states, peak expressive moments, behavioral composure, and tension indices.
+**MockAI is a web app for practising job interviews. It looks at what you say, how you say it and how you come across on camera, then explains every score.**
 
-These signals are integrated through a late multimodal fusion engine governing strict verbal primacy rules and difficulty-weighted scoring to generate an actionable coaching report.
+Final Year Project · BS Computer Science · COMSATS University Islamabad, Lahore Campus
 
----
+[Screenshots](#screenshots) · [Features](#features) · [Architecture](#architecture) · [Scoring](#how-scoring-works) · [Getting started](#getting-started) · [Testing](#testing) · [Team](#team)
 
-## 📑 Technical Documentation
-
-Detailed architectural, algorithmic, and verification specifications are maintained in the [`docs/`](docs/) directory:
-
-- 📘 [**System Architecture & AI Evaluation Specification**](docs/SYSTEM_ARCHITECTURE_AND_EVALUATION_SPEC.md) — Comprehensive technical reference detailing models, mathematical scoring formulas, late fusion degradation matrices, database schemas, and RBAC security.
-- 📗 [**Final Production Acceptance Report**](docs/FINAL_PRODUCTION_ACCEPTANCE_REPORT.md) — Live production acceptance test results across Render Cloud and MongoDB Atlas.
+</div>
 
 ---
 
-## ✨ System Features
+## Overview
 
-### 👨‍💻 Candidate Platform
-- **Secure Authentication**: Email/password authentication with SHA-256 OTP email verification and cryptographic Google OAuth integration.
-- **Candidate Dashboard**: Real-time performance overview, interview counts, historical score trajectories, and domain distribution breakdown.
-- **Custom Interview Setup**: Technical domains (Frontend, Backend, AI/ML, Cloud), custom roles, and difficulty selection.
-- **Hardware Sensor Diagnostics**: Camera and microphone authorization checks with real-time video preview.
-- **Interactive Interview Simulator**: Timed teleprompter question delivery, sequential progression, live video recording, and audio extraction.
-- **Trimodal AI Evaluation**: Automated per-question analysis combining DistilBERT semantics, BERT grammar scoring, speech delivery metrics, and DeepFace (CNN) facial composure.
-- **Answer by Voice, Video or Text**: Record a spoken take on camera, or type the answer (scored on content and language only).
-- **Explainable Results & Feedback**: Multi-tab performance dossier featuring radar charts, dimension breakdowns (Technical, Fluency, Composure), detailed mathematical rationales, strengths, rubric omissions, and **STAR method** coaching suggestions.
-- **Longitudinal Progress Tracking**: Historical session tracking, score trends, and confidence/stress distributions.
-- **Industry Mentorship Subsystem**: Browse industry mentors, inspect specializations and hourly rates, book real-time appointment slots with collision protection, and manage bookings.
+Most students practise for interviews without structured feedback. MockAI lets a candidate describe the job they want, answer realistic questions by video, voice or text, and get a report that shows where each score came from and what to work on next.
 
-### 🛠️ Admin Governance Platform
-- **Administrative Authentication**: Role-separated credentials with strict JWT claim validation.
-- **Platform Analytics**: Global metrics covering total candidates, total sessions, platform average scores, average stress, and score distribution buckets.
-- **Question Bank Management**: Full CRUD operations for technical questions, domain categories, difficulty multipliers, and active/inactive toggles.
-- **Interview Monitoring**: Global interview registry with detailed session dossiers, full transcripts, and multimodal breakdowns.
-- **Candidate User Management**: Registration registries, user status tracking, and candidate session counts.
-- **Audit Logging**: Immutable administrative activity tracking for platform oversight.
+| | |
+| :--- | :--- |
+| **16 career fields** | From software and data to nursing, law, teaching and accounting, with at least 15 questions in each |
+| **3 ways to answer** | Camera and microphone, microphone only, or typed |
+| **3 signals combined** | Content 50%, speech 30%, vision 20% |
+| **2 portals** | One for candidates, one for administrators |
 
----
+> [!NOTE]
+> MockAI is a practice tool. Its scores are automated coaching feedback, not a hiring decision.
 
-## 🧠 AI Evaluation Pipeline
+## Screenshots
 
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/landing.jpg" alt="Landing page"><p align="center"><b>Landing page</b></p></td>
+    <td width="50%"><img src="docs/images/dashboard.jpg" alt="Candidate dashboard"><p align="center"><b>Candidate dashboard</b></p></td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/goal.jpg" alt="Goal chatbot"><p align="center"><b>Goal chatbot</b></p></td>
+    <td><img src="docs/images/prepare.jpg" alt="Interview preparation and consent"><p align="center"><b>Preparation and consent</b></p></td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/results.jpg" alt="Interview results"><p align="center"><b>Explained results</b></p></td>
+    <td><img src="docs/images/feedback.jpg" alt="Feedback and practice plan"><p align="center"><b>Feedback and practice plan</b></p></td>
+  </tr>
+</table>
+
+<details>
+<summary><b>Progress tracking</b></summary>
+<br>
+<img src="docs/images/progress.jpg" alt="Progress tracking charts" width="100%">
+</details>
+
+A short [demo video](frontend/public/demo/mockai-demo.mp4) is also included in the repository.
+
+## Features
+
+### For candidates
+
+- **Goal chatbot:** understands free text such as "I have a nursing interview next week", then suggests a field and an interview type.
+- **Short interviews that change:** three questions each, easier ones first, rotated so that a new session brings new questions.
+- **Flexible answers:** video, voice or text, with separate consent for the microphone and the camera.
+- **Explained results:** a score for each question, the key points covered or missed, and a "Why?" for each part of the score.
+- **Practice plan:** strengths, weaknesses and STAR-method suggestions based on the candidate's own answers.
+- **History and progress:** score, confidence and stress over time.
+- **Mentor booking:** browse mentors, book a slot and get an email confirmation. A slot that is already taken is refused.
+- **Privacy controls:** recordings are encrypted at rest and can be deleted from the results page.
+
+### For administrators
+
+- **Dashboard:** participation, average scores, and confidence and stress distribution.
+- **Question Bank:** add, edit, prioritise and archive questions and fields.
+- **Interview monitoring:** transcripts and score breakdowns. Evaluation results can't be edited.
+- **Management:** candidates, mentors, time slots and admin accounts.
+- **Oversight:** an audit log of admin actions, and CSV export.
+
+## Architecture
+
+```mermaid
+flowchart TB
+    U["Candidate and admin<br/>web browser"] --> F["React web app<br/>Vite, Tailwind CSS"]
+    F -->|"REST API with JWT"| B["FastAPI backend<br/>auth, interviews, admin"]
+    B <--> DB[("MongoDB")]
+    B --> S["Encrypted media storage"]
+    B --> E["Gmail SMTP<br/>codes and booking emails"]
+    B --> W["Evaluation worker"]
+    S --> W
+
+    subgraph AI["AI engine"]
+        M["FFmpeg<br/>audio and video conversion"]
+        A["Speech to text<br/>Google Speech"]
+        N["Content<br/>DistilBERT and BERT-CoLA"]
+        D["Delivery<br/>pace, pauses, fillers"]
+        V["Vision<br/>YuNet, DeepFace, FERPlus, MediaPipe"]
+        X["Multimodal fusion<br/>50 / 30 / 20"]
+        M --> A
+        A --> N
+        A --> D
+        M --> D
+        M --> V
+        N --> X
+        D --> X
+        V --> X
+    end
+
+    W --> M
+    X --> R["Scores, insights and feedback"]
+    R --> DB
+
+    classDef accent fill:#FF6B35,stroke:#FF6B35,color:#111111
+    class B,X accent
 ```
-[Candidate Response: WebM Video/Audio Take]
-                    │
-                    ▼
-      [FFmpeg Media Normalization Engine]
-      ├── 16-bit PCM / 16kHz / Mono WAV Audio
-      └── Normalized H.264 / 30fps Indexed MP4 Video
-                    │
-       ┌────────────┴────────────────────────────────┐
-       │                                             │
-       ▼                                             ▼
-[Google Cloud Speech ASR]                  [OpenCV YuNet Face Detector]
-- Transcribes Spoken Response              - Scans Sampled Frames (1-2 FPS)
-- Word Counts & Silence Tagging            - Localizes Bounding Boxes & Landmarks
-       │                                             │
-       ├─────────────────────┐                       ▼
-       ▼                     ▼             [Emotion-FERPlus ONNX Classifier]
-[DistilBERT NLP Engine]  [Speech Delivery] - 8-Class Emotion Distribution
-- 384d Dense Embeddings  - Cadence (WPM)   - Baseline & Secondary Moods
-- Cosine Rubric Sim      - Acoustic Pauses - Peak Expressive Moment (Timestamp)
-- Rubric Concept Overlap - Filler Counts   - Composure Index & Tension Rating
-       │                     │                       │
-       └─────────────────────┼───────────────────────┘
-                             ▼
-            [Late Multimodal Fusion Engine]
-            - Base Weights: 50% NLP / 30% Speech / 20% Vision
-            - Verbal Primacy Safeguard: Silence caps Vision at 20%
-            - Graceful Degradation: Proportional weight redistribution
-                             │
-                             ▼
-            [Difficulty-Weighted Scoring]
-            - Easy (1.0x), Medium (1.25x), Hard (1.5x)
-                             │
-            ┌────────────────┴────────────────┐
-            ▼                                 ▼
-[Confidence & Stress Synthesizer]   [Explainable Insights Engine]
-- Dual Acoustic + Visual Synthesis  - Mathematical Score Rationale
-- Confidence Level (High/Mod/Low)   - Prioritized Strengths & Weaknesses
-- Stress Level (Low/Mod/Elevated)   - Personalized STAR Coaching Guidance
-                                              │
-                                              ▼
-                             [MongoDB ACID Persistence & Dossier]
+
+### Interview flow
+
+```mermaid
+flowchart LR
+    G["1. Goal"] --> P["2. Prepare"] --> I["3. Interview"] --> C["4. Processing"] --> R["5. Results"] --> K["6. Feedback"]
+    K -.->|"practise again"| G
 ```
 
----
+Each spoken answer is analysed in the background as soon as it is uploaded, so most of the work is done before the interview ends. An interrupted evaluation is resumed automatically.
 
-## 🔀 Multimodal Late Fusion & Scoring Rules
+## How scoring works
 
-### Base Trimodal Fusion Weights
-When all modalities are present and valid:
-$$\text{Question Score} = \Big(0.50 \times \text{NLP Score}\Big) + \Big(0.30 \times \text{Speech Score}\Big) + \Big(0.20 \times \text{Vision Score}\Big)$$
+```mermaid
+%%{init: {'theme': 'base', 'themeVariables': {'pie1': '#FF6B35', 'pie2': '#FFA680', 'pie3': '#FFD9C7', 'pieStrokeColor': '#ffffff', 'pieOuterStrokeColor': '#ffffff', 'pieSectionTextColor': '#111111', 'pieTitleTextColor': '#808080', 'pieLegendTextColor': '#808080'}}}%%
+pie showData
+    title Question score when all three signals are available
+    "Content: what you said" : 50
+    "Speech: how you said it" : 30
+    "Vision: how you came across" : 20
+```
 
-| Modality | Weight | Evaluated Characteristic |
-| :--- | :---: | :--- |
-| 🧠 **NLP / Content** | **50%** | **What was said**: Rubric semantic similarity and technical concept coverage. |
-| 🎙️ **Speech / Delivery** | **30%** | **How it was said**: Pacing (WPM), pauses, hesitations, and conversational fillers. |
-| 👤 **Vision / Facial** | **20%** | **Non-verbal poise**: Composure stability, engagement level, and facial tension. |
+**1. Each answer is scored on the signals that are available.** If a device isn't used, its weight is shared between the others:
 
-### Verbal-Primacy & Silent-Response Safeguard
-- **Rule**: If a candidate records a take but produces no verbal response (silence / 0 WPM):
-  - $\text{NLP Score} = 0.0$
-  - $\text{Speech Score} = 0.0$
-  - $\text{Vision Weight} = 0.20$ (Strictly capped at baseline 20%; verbal weights are **never** redistributed to Vision).
-- **Protection**: A candidate displaying perfect facial composure (85.0% score) while answering nothing receives a maximum score of $85 \times 0.20 = \mathbf{17.0\%}$, preventing score inflation on silent takes.
+| Answer type | Content | Speech | Vision |
+| :--- | :---: | :---: | :---: |
+| Video | 50% | 30% | 20% |
+| Voice only | 62.5% | 37.5% | n/a |
+| Typed | 100% | n/a | n/a |
+| Typed, with camera | 71.4% | n/a | 28.6% |
 
-### Graceful Degradation (Hardware Absence)
-When hardware is legitimately unavailable:
-- **Audio Only (No Camera)**: $w_{\text{nlp}} = 62.5\%$, $w_{\text{speech}} = 37.5\%$, $w_{\text{vision}} = 0\%$.
-- **Text Only (Typed Response)**: $w_{\text{nlp}} = 100\%$, $w_{\text{speech}} = 0\%$, $w_{\text{vision}} = 0\%$.
-- **Text + Video (Typed with Camera)**: $w_{\text{nlp}} = 71.4\%$, $w_{\text{vision}} = 28.6\%$.
+**2. The content score has four parts:**
 
-### Difficulty-Weighted Aggregation
-$$\text{Overall Score} = \text{round}\left( \frac{\sum_{i=1}^{N} \Big(\text{DifficultyWeight}_i \times \text{QuestionScore}_i\Big)}{\sum_{i=1}^{N} \text{DifficultyWeight}_i}, 1 \right)$$
-- **Easy**: $1.0\times$
-- **Medium**: $1.25\times$
-- **Hard**: $1.5\times$
-- Unanswered or skipped questions carry a score of `0.0` while retaining their full difficulty weight in the denominator.
+```text
+Content = 0.40 × semantic match + 0.35 × key concepts + 0.15 × relevance + 0.10 × depth
+```
 
----
+**3. The overall score is an average weighted by difficulty:** easy 1.0, medium 1.25, hard 1.5. Skipped questions score zero and keep their weight.
 
-## 👥 Industry Mentorship Subsystem
+### Fairness rules
 
-MockAI includes a full-stack mentor scheduling platform integrated into the candidate journey:
-- **Real Mentor Profiles**: Seeded with verified industry professionals across AI, Backend, Frontend, Cloud, and Data Engineering.
-- **Real-Time Calendar Booking**: Dynamic date and time slot selection.
-- **Double-Booking Conflict Prevention**: Database indexes enforce atomic appointment scheduling; collision attempts return HTTP 409 Conflict.
-- **Candidate Privacy Isolation**: Candidates access only their own booked appointments; unauthorized lookups or cancellations return HTTP 403 Forbidden.
-- **Slot Release**: Cancelling an appointment automatically frees the slot back to the mentor's calendar.
+- **Speaking comes first.** If a candidate records an answer but says nothing, content and speech score zero and the vision weight stays at 20%. Looking calm can't make up for a missing answer.
+- **No invented scores.** When there isn't enough evidence, the result says "Not Assessed". Failed transcriptions are reported as failures.
+- **The models are named.** Every result records which models produced it.
 
----
+## Technology
 
-## 🛠️ Technology Stack
+| Area | Tools |
+| :--- | :--- |
+| **Frontend** | React 18, Vite 5, React Router 6, Tailwind CSS 3, Chart.js, Framer Motion, Three.js |
+| **Backend** | Python 3.11, FastAPI, Uvicorn, Pydantic |
+| **Database** | MongoDB (Atlas or local), PyMongo |
+| **Speech** | Google Cloud Speech-to-Text, or the free Google endpoint through SpeechRecognition |
+| **Language** | DistilBERT (`multi-qa-distilbert-cos-v1`), BERT (`bert-base-uncased-CoLA`), rule-based checks |
+| **Vision** | OpenCV YuNet, DeepFace, Emotion-FERPlus, MediaPipe Face Landmarker |
+| **Media** | MediaRecorder API, FFmpeg |
+| **Security** | JWT, bcrypt, Google Sign-In, Fernet encryption |
 
-| Domain | Technology / Library | Role in System |
-| :--- | :--- | :--- |
-| **Frontend UI** | React 18, Vite | Component-driven single-page architecture |
-| **Styling** | Tailwind CSS | Modern Charcoal (`#0B0F17`) + Orange (`#FF6B00`) theme |
-| **Data Visuals** | Chart.js, Recharts | Interactive radar charts and performance trends |
-| **Backend API** | FastAPI (Python 3.11) | High-performance asynchronous REST gateway |
-| **ASGI Server** | Uvicorn | Asynchronous server runtime |
-| **Database** | MongoDB Atlas | Cloud document store with compound indexing |
-| **Auth & Cryptography** | JWT (PyJWT), Bcrypt, Passlib | Role-based token verification and salted password hashing |
-| **Media Processing** | FFmpeg, Soundfile, PyDub | LocalFilesystemMediaStorage, WebM stream chunking, WAV extraction, MP4 normalization |
-| **Speech ASR** | Google Cloud Speech-to-Text | Real-time speech transcription |
-| **NLP Semantics** | DistilBERT (`multi-qa-distilbert-cos-v1`) · lite: MiniLM (`all-MiniLM-L6-v2`) | Dense transformer embeddings & rubric cosine similarity |
-| **Grammar** | BERT (`bert-base-uncased-CoLA`) + rule checks · lite: rule checks | Grammatical acceptability score plus explainable corrections |
-| **Face Detection** | OpenCV YuNet ONNX | Real-time bounding box and 5-landmark face localization |
-| **Emotion Classifier**| DeepFace CNN + Emotion-FERPlus CNN (weighted ensemble) · lite: Emotion-FERPlus ONNX | Facial expression probability distribution |
+### AI profiles
 
-### AI Model Profiles
+The `AI_PROFILE` setting chooses the models. If a full model can't load, that part falls back to its lighter version and the result says so.
 
-The FYP-I report specifies DistilBERT, BERT and DeepFace. These need about 2–3 GB of RAM, so the backend has two profiles selected by the `AI_PROFILE` environment variable (`backend/services/ai_profile.py`):
-
-| Profile | NLP | Grammar | Facial emotion | Use |
+| Profile | Language | Grammar | Facial expression | Memory |
 | :--- | :--- | :--- | :--- | :--- |
-| `report` | DistilBERT | BERT-CoLA + rules | DeepFace + FERPlus CNN ensemble | Local runs, FYP demo (Python 3.11, `pip install -r backend/requirements-report.txt`) |
-| `lite` (default) | MiniLM | Rules | FERPlus CNN | Render Starter (512 MB) cloud deployment |
+| `report` (default) | DistilBERT | BERT-CoLA and rules | DeepFace and FERPlus | About 2–3 GB |
+| `lite` | MiniLM | Rules | FERPlus | For small servers |
 
-In the report profile the DeepFace CNN is combined with FERPlus (30/70 weighted average per frame). On 8 real interview recordings, DeepFace alone matched the visible expression in 3 of 7 judgeable cases (misreading neutral faces as happy, fearful or sad, especially in poor lighting), while FERPlus, trained on the same faces with cleaner 10-rater labels, matched 7 of 7; the 30/70 blend also matched 7 of 7 (40/60: 6/7, 50/50: 5/7). Every result records the model that actually ran. If a report-profile model cannot load, that component falls back to its lite equivalent rather than failing.
+## Getting started
 
----
+### Requirements
 
-## 🔐 Security & Role-Based Access Control (RBAC)
+- Python 3.11 or 3.12
+- Node.js 18 or newer
+- [FFmpeg](https://ffmpeg.org/download.html), available on your `PATH`
+- MongoDB, running locally on port 27017 or on Atlas
 
-1. **Authentication Tokens**: RFC 7519 Bearer JWT signed with HMAC-SHA256 (`HS256`), carrying a 24-hour expiration window.
-2. **Strict Role Separation**:
-   - `verify_candidate` middleware enforces `role == "user"`.
-   - `verify_admin` middleware enforces `role == "admin"`.
-   - Cross-role privilege escalation is cryptographically rejected with HTTP 401/403.
-3. **Data Isolation**: All candidate sessions, evaluations, and appointments are filtered by `user_id`. Cross-candidate lookups return HTTP 404 (zero information leakage).
-4. **Credential Safety**: Plaintext passwords are salted and hashed via bcrypt before database insertion. Password hashes are stripped from all API outputs.
-5. **Google Sign-In**: Validates cryptographic signatures against Google public RSA certs; forged tokens are rejected.
-
----
-
-## 🧪 Testing & Verification Evidence
-
-`backend/` holds 20 maintained test scripts (older one-off audit scripts are kept in `backend/tests_archive/`). The suites below were last re-run on **20 October 2026** in both AI profiles — `report` (DistilBERT, BERT-CoLA, DeepFace on Python 3.11) and `lite` (MiniLM, rules, FERPlus) — against MongoDB Atlas, and all passed. The production frontend build compiles 1,645 modules with no errors.
-
-| # | Suite | What it verifies |
-| :-: | :--- | :--- |
-| 1 | `test_final_compliance_gate.py` | Full lifecycle across FR01–FR36 plus edge cases |
-| 2 | `test_system_integration_fr30_fr36.py` | Persistence, history, progress and admin oversight (FR30–FR36) |
-| 3 | `test_report_alignment.py` | Login lockout, recording consent, typed answers, grammar & tone, goal chatbot, participation trends, survey & accuracy summary |
-| 4 | `test_real_evaluation_engine.py` | 15 end-to-end evaluation scenarios |
-| 5 | `test_phase2_comprehensive.py` | Verbal primacy, temporal facial aggregation, mentor backend, statistics |
-| 6 | `test_multimodal_fusion.py` | 50/30/20 late fusion and graceful degradation |
-| 7 | `test_aggregate_evaluation.py` | Difficulty weighting (1.0×/1.25×/1.5×) and interview aggregation |
-| 8 | `test_nlp_semantic.py` | Semantic scoring and rubric concept coverage (DistilBERT / MiniLM) |
-| 9 | `test_facial_analysis.py` | Face localisation and emotion inference (DeepFace + FERPlus / FERPlus) |
-| 10 | `test_speech_delivery.py` | WPM, acoustic pauses, filler detection |
-| 11 | `test_confidence_stress.py` | Acoustic + visual confidence and stress levels |
-| 12 | `test_insights_service.py` | Score rationales, strengths, weaknesses, STAR coaching |
-| 13 | `test_summary_visuals.py` | Summary report and radar-chart data contracts |
-| 14 | `test_media_asr.py` | Media upload, consent enforcement, storage safety, speech-to-text |
-| 15 | `test_candidate_auth_api.py` | Registration, OTP, password recovery, Google sign-in |
-| 16 | `test_candidate_interview_api.py` | Interview sessions, ownership, role separation |
-| 17 | `test_qb_api.py` | Question Bank CRUD, search, stats, audit log |
-| 18 | `test_evaluation_foundation.py` | Evaluation state machine, no fabricated scores |
-| 19 | `test_evaluation_honesty.py` | Evidence gating for confidence/stress and facial indicators; missing signals never default to Neutral/Stable/High/Low; worker result = database = API |
-| 20 | `test_camera_conduct.py` | Live "face not in frame" check, measured camera presence, off-camera scoring, expression flags, feedback naming the answers (incl. a real clip with the candidate out of frame) |
-| 21 | `test_evaluation_recovery.py` | Evaluations stuck in "processing" are resumed on startup or after 15 min, never duplicated, and marked failed with a reason after 2 retries |
-| 22 | `test_face_movement.py` | MediaPipe face movements: mouth open while not speaking, exaggerated movements, looking away; score cap, feedback wording, and no flags on a real normal answer |
-
-`test_final_production_acceptance.py` and `test_production_facial_live.py` run the same checks against the live Render deployment.
-
-What the behavioural scores can and cannot claim, and the plan to validate them against human ratings, is in [`docs/EVALUATION_VALIDATION_PLAN.md`](docs/EVALUATION_VALIDATION_PLAN.md).
-
-**Not yet done:** a pilot study with real users. The in-app survey and `backend/evaluate_accuracy.py` (agreement between MockAI scores and human ratings — see `docs/accuracy_ratings_template.csv`) are in place to collect that evidence.
-
-Test scripts automatically use a separate database (`mockai_test`), so they never add users or interviews to the real one. Prepare it once with `python setup_test_db.py` (copies the question bank, mentors and one fixture interview from the real database, read-only), then run any suite from `backend/`, e.g. `../.venv311/Scripts/python.exe test_report_alignment.py` (set `AI_PROFILE=report` or `lite`).
-
----
-
-## 🚀 Getting Started
-
-### Run locally (two terminals)
-Once the environments below are set up:
+### 1. Clone the repository
 
 ```bash
-# Terminal 1 - backend (http://localhost:8000); the AI models take about a minute to load
-cd backend
-../.venv311/Scripts/python.exe -m uvicorn main:app --port 8000
+git clone https://github.com/syedasjadabbas/MockAI.git
+cd MockAI
 ```
+
+### 2. Set up the backend
+
+Create and activate a virtual environment:
 
 ```bash
-# Terminal 2 - frontend (http://localhost:5173)
-cd frontend
-npm run dev
+python -m venv .venv311
+
+# Windows (PowerShell)
+.venv311\Scripts\Activate.ps1
+
+# macOS or Linux
+source .venv311/bin/activate
 ```
 
-Stop either one with **Ctrl+C** in its terminal.
+Install the packages. MediaPipe goes in separately, without its dependencies, so that it doesn't add a second copy of OpenCV:
 
-Settings live in `backend/.env`:
-- `AI_PROFILE=report` uses the exact FYP-report stack (DistilBERT, BERT-CoLA, DeepFace + FERPlus; needs `.venv311`). `AI_PROFILE=lite` uses the lighter models (run with `.venv` instead).
-- `MONGO_TARGET=local` uses a local MongoDB on port 27017 instead of Atlas, for offline demos or networks that block Atlas's port 27017.
+```bash
+pip install -r backend/requirements-report.txt
+pip install --no-deps mediapipe==1.1.1
+```
 
-### Local database copy
-Local mode needs MongoDB Server running on port 27017. On Windows, `winget install MongoDB.Server` installs it as a service that starts automatically. To run the backend against it, use the `backend-local` launch configuration or set `MONGO_TARGET=local` in `backend/.env`.
+Copy `backend/.env.example` to `backend/.env` and fill in the [settings](#settings). For a local database, set `MONGO_TARGET=local`.
 
-Fill or refresh the local database from Atlas while on a network that allows port 27017 (a phone hotspot works):
+Add the question bank, sample mentors and admin accounts to the local database:
 
 ```bash
 cd backend
-../.venv311/Scripts/python.exe sync_local_db.py --yes
+python sync_local_db.py --seed-only
 ```
 
-The existing local data is backed up to a `mockai_backup_<date>` database before it is replaced. Without Atlas access, `sync_local_db.py --seed-only` creates just the question bank, mentors and admin accounts. Changes made while running locally stay local; they are not copied back to Atlas.
+Start the API:
 
-
-### Prerequisites
-- Python 3.11+
-- Node.js 18+ LTS
-- FFmpeg installed and accessible in system `$PATH`
-- MongoDB instance (local or MongoDB Atlas)
-
-### Backend Setup
 ```bash
-cd backend
-python -m venv .venv
-
-# Activate virtual environment
-# Windows:
-.venv\Scripts\activate
-# Linux/macOS:
-source .venv/bin/activate
-
-# Install dependencies
-pip install -r requirements.txt
-
-# Configure environment variables
-cp .env.example .env
-# Edit .env with your MongoDB URI and Secret Key
-
-# Run development server
-uvicorn main:app --reload --port 8000
+python -m uvicorn main:app --port 8000
 ```
 
-### Frontend Setup
+The first start downloads the AI models, so it takes longer. The API runs at `http://localhost:8000`, with interactive docs at `/docs`.
+
+### 3. Set up the frontend
+
+In a second terminal, copy `frontend/.env.example` to `frontend/.env`, then run:
+
 ```bash
 cd frontend
 npm install
-
-# Run frontend development server
 npm run dev
 ```
 
-The application will be accessible at `http://localhost:5173`.
+Open `http://localhost:5173`. The admin panel is at `/admin/login`.
+
+### Settings
+
+The main settings in `backend/.env` are below. [`backend/.env.example`](backend/.env.example) explains all of them.
+
+| Setting | Purpose |
+| :--- | :--- |
+| `SECRET_KEY` | Signs login tokens. Use a long random value. |
+| `MONGO_TARGET` | `local` or `atlas` |
+| `MONGO_URI` | Connection string used for `atlas` |
+| `AI_PROFILE` | `report` or `lite` |
+| `SMTP_EMAIL`, `SMTP_PASSWORD` | Gmail address and app password, needed to email sign-up codes |
+| `GOOGLE_CLIENT_ID` | Google Sign-In |
+| `GOOGLE_APPLICATION_CREDENTIALS` | Optional Google Cloud key file. Without it, the free Google speech endpoint is used. |
+| `ADMIN_BOOTSTRAP_PASSWORD` | First password for new admin accounts. Change it after logging in. |
+| `MEDIA_ENCRYPTION_KEY` | Encrypts recordings. If empty, a key is derived from `SECRET_KEY`. |
+| `MEDIA_RETENTION_DAYS` | Optional automatic deletion of old recordings |
+
+> [!IMPORTANT]
+> Never commit `.env` files or Google key files.
+
+<details>
+<summary><b>Copy an Atlas database to your computer</b></summary>
+<br>
+
+Useful for offline demos. It needs a network that allows port 27017:
+
+```bash
+cd backend
+python sync_local_db.py --yes
+```
+
+Existing local data is first backed up to a `mockai_backup_<date>` database. Changes made locally are not copied back to Atlas.
+
+</details>
+
+## Testing
+
+The automated suites cover all 36 functional requirements. In the last full recorded run, on 13 November 2026 with the `report` profile, **23 suites passed with 866 checks and no failures**. A suite for question rotation was added afterwards.
+
+The tests use a separate `mockai_test` database, so real data isn't changed. `setup_test_db.py` copies the question bank and test fixtures into it from your existing MockAI database. Some suites also need recordings that are not in this repository.
+
+```bash
+cd backend
+python setup_test_db.py          # once
+python test_multimodal_fusion.py # run any suite by name
+```
+
+<details>
+<summary><b>What the suites cover</b></summary>
+<br>
+
+| Area | Suites |
+| :--- | :--- |
+| **Full lifecycle** | `test_final_compliance_gate`, `test_system_integration_fr30_fr36`, `test_report_alignment`, `test_phase2_comprehensive` |
+| **Accounts and interviews** | `test_candidate_auth_api`, `test_candidate_interview_api`, `test_qb_api`, `test_question_rotation` |
+| **Speech and language** | `test_media_asr`, `test_speech_delivery`, `test_nlp_semantic` |
+| **Vision** | `test_facial_analysis`, `test_face_movement`, `test_camera_conduct` |
+| **Scoring and insights** | `test_multimodal_fusion`, `test_aggregate_evaluation`, `test_confidence_stress`, `test_insights_service`, `test_summary_visuals` |
+| **Reliability** | `test_real_evaluation_engine`, `test_evaluation_foundation`, `test_evaluation_honesty`, `test_evaluation_recovery`, `test_answer_precompute` |
+
+</details>
+
+### Known limits
+
+- **Not yet compared with human raters.** The tests show that the software works as designed, not that its scores match human judgement. A pilot study is planned, and the rating and analysis tools are ready. See the [validation plan](docs/EVALUATION_VALIDATION_PLAN.md).
+- **Expression is not emotion.** The camera analysis describes visible expressions, and is less reliable in poor light or when the face is turned away.
+- **English only, and online.** Speech recognition needs an internet connection.
+
+## Security and privacy
+
+- Passwords are hashed with bcrypt. One-time codes are stored only as hashes.
+- Login tokens expire after 24 hours, and candidate and admin access are kept separate.
+- Five wrong passwords in a row lock an account for 15 minutes.
+- Candidates can only open their own interviews, results and bookings.
+- The server rejects a recording if the candidate hasn't given consent.
+
+## Project structure
+
+```text
+MockAI/
+├── backend/
+│   ├── main.py             FastAPI application
+│   ├── routes/             Candidate, admin and internal endpoints
+│   ├── services/           Speech, language, vision, fusion and insights
+│   ├── middleware/         Candidate and admin access checks
+│   ├── utils/              Tokens, email, Google Sign-In, validation
+│   └── test_*.py           Automated test suites
+├── frontend/
+│   └── src/
+│       ├── candidate/      Candidate portal
+│       ├── pages/          Admin panel
+│       └── components/     Shared admin components
+├── docs/                   Specifications, validation plan and images
+└── poster/                 Project poster and standee
+```
+
+## Documentation
+
+- [System architecture and evaluation specification](docs/SYSTEM_ARCHITECTURE_AND_EVALUATION_SPEC.md)
+- [Evaluation limits and validation plan](docs/EVALUATION_VALIDATION_PLAN.md)
+- [Project poster (PDF)](poster/MockAI_poster_A4_LIGHT.pdf)
+
+## Team
+
+| Name | Registration | Role |
+| :--- | :--- | :--- |
+| **Syed Hassan Ali Kazmi** | SP23-BCS-151 | Group leader · AI, machine learning and computer vision |
+| **Syed Muhammad Asjad Abbas Zaidi** | SP23-BCS-155 | Architecture, backend and full-stack integration |
+
+**Supervisor:** Ms. Fareeha Iftikhar<br>
+**Co-supervisor:** Ms. Gull Bano Anwar
+
+Department of Computer Science, COMSATS University Islamabad, Lahore Campus<br>
+Project ID SP26CS43 · Session 2023–2027
+
+MockAI supports UN Sustainable Development Goals 4 (Quality Education), 8 (Decent Work and Economic Growth) and 9 (Industry, Innovation and Infrastructure).
 
 ---
 
-## 📚 Academic Project Information
-
-MockAI is a Final Year Project developed for the Bachelor of Science in Computer Science program at:
-
-**COMSATS University Islamabad, Lahore Campus**  
-Department of Computer Science
-
-### Project Team
-- **Syed Muhammad Asjad Abbas Zaidi** — Software Architecture, Backend & Full-Stack Integration
-- **Syed Hassan Ali Kazmi** — AI / Machine Learning & Computer Vision
-
----
-
-## 🤖 MockAI
-### Practice. Analyze. Improve.
-Built to help candidates understand **what** they answer, **how** they communicate, and **how** they present themselves during job interviews.
+<div align="center">
+<b>Practice today, interview with confidence.</b>
+</div>
