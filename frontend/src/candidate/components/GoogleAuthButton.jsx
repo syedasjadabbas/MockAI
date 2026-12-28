@@ -176,7 +176,9 @@ export default function GoogleAuthButton({
       <div
         ref={googleBtnContainerRef}
         className={`w-full flex justify-center items-center transition-opacity duration-200 ${rendered && !loading ? 'opacity-100' : 'hidden'}`}
-        style={{ minHeight: '40px' }}
+        // Google's button frame is a light-mode page. If this stays dark, the browser
+        // paints a white strip behind the frame, which is wider than the button.
+        style={{ minHeight: '40px', colorScheme: 'light' }}
       />
 
       {/* Branded Fallback / Loading Presentation */}
