@@ -12,6 +12,8 @@
 
 **MockAI is a web app for practising job interviews. It looks at what you say, how you say it and how you come across on camera, then explains every score.**
 
+### [Try it live: mockai.zeploy.tech](https://mockai.zeploy.tech)
+
 Final Year Project · BS Computer Science · COMSATS University Islamabad, Lahore Campus
 
 [Screenshots](#screenshots) · [Features](#features) · [Architecture](#architecture) · [Scoring](#how-scoring-works) · [Getting started](#getting-started) · [Testing](#testing) · [Team](#team)

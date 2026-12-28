@@ -61,7 +61,7 @@ Then go to **Elastic IPs → Allocate**, and associate the address with the serv
 
 The backend needs its own HTTPS address, because browsers block a secure Vercel page from calling an insecure server.
 
-Create a free name at [duckdns.org](https://www.duckdns.org), for example `mockai-api`, and set its IP to your Elastic IP. If you own a domain, add an `A` record instead.
+Create a free name at [duckdns.org](https://www.duckdns.org), for example `mockai-api`, and set its IP to your Elastic IP. If you own a domain, add an `A` record instead. For a quick start without an account, `sslip.io` also works: the Elastic IP `1.2.3.4` becomes `1-2-3-4.sslip.io`.
 
 ## 3. Allow the server in MongoDB Atlas
 
@@ -117,7 +117,7 @@ Build and start:
 bash deploy/aws/deploy.sh
 ```
 
-The first build downloads several gigabytes, so it takes a while. Later updates are much faster.
+The first build downloads several gigabytes, so it takes a while. Later updates that only change code are much faster.
 
 ## 6. Allow Google Sign-In
 
@@ -146,6 +146,8 @@ The list should include `AI profile = report`, and `deepface` in the facial pipe
 ```bash
 cd MockAI && bash deploy/aws/deploy.sh
 ```
+
+The script checks the disk first. If there isn't room for the old and new versions together, usually after a package change, it removes the old one before building. The backend is then offline for about 10 minutes, so don't update right before a demo.
 
 **See the logs:**
 
