@@ -8,6 +8,7 @@ import { isAuthenticated as isCandidateAuthenticated } from './candidate/service
 import CandidateShell from './candidate/components/CandidateShell';
 import { ThemeProvider } from './context/ThemeContext';
 import PageTitle from './components/PageTitle';
+import SplashDone from './components/SplashDone';
 
 const NotFound = React.lazy(() => import('./candidate/pages/NotFound'));
 
@@ -61,6 +62,7 @@ function App() {
       <BrowserRouter>
         <PageTitle />
         <Suspense fallback={<PageFallback />}>
+          <SplashDone />
           <Routes>
             {/* Admin Login Route */}
             {loginRoute && (
