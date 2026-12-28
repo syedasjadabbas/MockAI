@@ -123,9 +123,12 @@ def _match_profile(text: str, profiles: List[Dict], analyzer: BertSemanticAnalyz
     exact = next((p for p in profiles if p["name"].lower() == lower), None)
     if exact:
         return exact, 1.0
-    sims = _profile_similarities(text, profiles, analyzer)
-    best_i = max(range(len(profiles)), key=lambda i: sims[i])
-    return profiles[best_i], sims[best_i]
+    # Compared with the full cached list: passing the shorter one would encode
+    # every profile again on each request (seconds of CPU, without a login).
+    everything = _category_profiles()
+    allowed = {p["id"] for p in profiles}
+    scored = zip(everything, _profile_similarities(text, everything, analyzer))
+    return max(((p, s) for p, s in scored if p["id"] in allowed), key=lambda item: item[1])
 
 
 # Homepage "try it" box: a visitor who is not signed in types a job and sees
