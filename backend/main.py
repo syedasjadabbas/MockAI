@@ -22,12 +22,21 @@ from routes.admin_mentors import router as admin_mentors_router
 from database import admins_collection, admin_collection, client, init_db_indexes, MONGO_TARGET
 from utils.auth import hash_password
 
-app = FastAPI(title="Admin Panel API")
+# Set on the live server only: hides the API documentation and accepts calls
+# only from the real site addresses.
+IS_PRODUCTION = (os.getenv("ENVIRONMENT") or "").strip().lower() == "production"
+
+app = FastAPI(
+    title="Admin Panel API",
+    docs_url=None if IS_PRODUCTION else "/docs",
+    redoc_url=None if IS_PRODUCTION else "/redoc",
+    openapi_url=None if IS_PRODUCTION else "/openapi.json",
+)
 
 os.makedirs("uploads", exist_ok=True)
 app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
 
-cors_origins = [
+cors_origins = [] if IS_PRODUCTION else [
     "http://localhost:5173",
     "http://127.0.0.1:5173",
     "http://192.168.19.35:5173",
@@ -53,7 +62,7 @@ app.add_middleware(
     # Local / LAN development hosts only. Deployed frontends must be listed
     # explicitly via ALLOWED_ORIGINS / FRONTEND_URL - a wildcard such as
     # *.onrender.com would let any site hosted there make credentialed calls.
-    allow_origin_regex=r"^https?://(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[0-1])\.\d+\.\d+)(:[0-9]+)?$",
+    allow_origin_regex=None if IS_PRODUCTION else r"^https?://(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[0-1])\.\d+\.\d+)(:[0-9]+)?$",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

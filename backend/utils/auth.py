@@ -1,4 +1,6 @@
+import calendar
 import os
+import time
 from datetime import datetime, timedelta
 from jose import JWTError, jwt
 from passlib.context import CryptContext
@@ -55,10 +57,22 @@ def create_access_token(data: dict) -> str:
     """Create a new JWT access token with a 24-hour expiration."""
     to_encode = data.copy()
     expire = datetime.utcnow() + timedelta(hours=24)
-    to_encode.update({"exp": expire})
+    to_encode.update({"exp": expire, "iat": int(time.time())})
     
     encoded_jwt = jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
     return encoded_jwt
+
+# Compared when an e-mail is unknown, so the reply takes as long as for a real
+# account and does not reveal which e-mails are registered.
+_DUMMY_HASH = hash_password("no-account-has-this-password")
+
+def spend_password_check_time(plain_password: str) -> None:
+    verify_password(plain_password, _DUMMY_HASH)
+
+def token_is_outdated(payload: dict, account: dict) -> bool:
+    """True if the password was changed after this token was issued."""
+    changed = account.get("password_changed_at")
+    return bool(changed) and (payload.get("iat") or 0) < calendar.timegm(changed.utctimetuple())
 
 def verify_token(token: str) -> dict:
     """

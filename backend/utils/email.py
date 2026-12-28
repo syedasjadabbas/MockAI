@@ -6,6 +6,10 @@ from email.mime.text import MIMEText
 from fastapi import HTTPException, status
 
 
+# Details go to the server log only.
+DELIVERY_FAILED = "The e-mail could not be sent. Please try again later."
+
+
 def send_email(to_email: str, subject: str, html_content: str, sender_display_name: str = "MockAI") -> bool:
     """
     Sends an HTML email via SMTP (configured for Gmail or custom SMTP).
@@ -32,7 +36,7 @@ def send_email(to_email: str, subject: str, html_content: str, sender_display_na
         print(f"[ERROR] SMTP not configured. Cannot send email to {to_email}.")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="SMTP is not configured on the server. Please set SMTP_EMAIL and SMTP_PASSWORD in backend/.env."
+            detail=DELIVERY_FAILED
         )
 
     msg = MIMEMultipart()
@@ -59,13 +63,13 @@ def send_email(to_email: str, subject: str, html_content: str, sender_display_na
         print(f"[ERROR] Gmail SMTP authentication failed for {to_email}: {auth_err}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Gmail SMTP authentication failed. Please verify your Gmail address and 16-character App Password in environment variables."
+            detail=DELIVERY_FAILED
         )
     except (smtplib.SMTPConnectError, socket.timeout, TimeoutError) as conn_err:
         print(f"[ERROR] Gmail SMTP connection failed for {to_email}: {conn_err}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Could not connect to SMTP server ({smtp_server}:{smtp_port}). Please check server network or firewall."
+            detail=DELIVERY_FAILED
         )
     except HTTPException:
         raise
@@ -73,7 +77,7 @@ def send_email(to_email: str, subject: str, html_content: str, sender_display_na
         print(f"[ERROR] Email delivery failed for {to_email}: {type(exc).__name__}: {exc}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to deliver email: {str(exc) or type(exc).__name__}"
+            detail=DELIVERY_FAILED
         )
     finally:
         if server:

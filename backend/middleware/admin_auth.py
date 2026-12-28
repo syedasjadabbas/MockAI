@@ -1,6 +1,6 @@
 from fastapi import HTTPException, status, Depends
 from fastapi.security import OAuth2PasswordBearer
-from utils.auth import verify_token
+from utils.auth import token_is_outdated, verify_token
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/admin/login")
 
@@ -25,5 +25,15 @@ def verify_admin(token: str = Depends(oauth2_scheme)):
     if payload.get("role") != "admin":
         raise credentials_exception
         
+    # A removed admin, or one whose password was changed, loses access at once.
+    from bson import ObjectId
+    from database import admins_collection
+    user_id = payload.get("user_id")
+    admin = admins_collection.find_one(
+        {"_id": ObjectId(user_id)}, {"role": 1, "password_changed_at": 1}
+    ) if ObjectId.is_valid(user_id) else None
+    if admin is None or admin.get("role") != "admin" or token_is_outdated(payload, admin):
+        raise credentials_exception
+
     # If valid, return token payload
     return payload

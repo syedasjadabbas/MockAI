@@ -12,6 +12,7 @@ identity for a purpose it wasn't meant for.
 This is intentionally minimal - a single shared secret checked via a
 header, matching the scope of "foundation, not production infrastructure."
 """
+import hmac
 import os
 
 from fastapi import Header, HTTPException, status
@@ -25,7 +26,7 @@ def verify_internal_service(x_internal_key: str = Header(default=None)):
         # endpoint is unusable rather than silently open.
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Internal evaluation service is not configured")
 
-    if not x_internal_key or x_internal_key != expected:
+    if not x_internal_key or not hmac.compare_digest(x_internal_key.encode(), expected.encode()):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid internal service credentials")
 
     return True

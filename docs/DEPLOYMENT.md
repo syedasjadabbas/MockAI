@@ -79,6 +79,8 @@ In Atlas, open **Network Access → Add IP Address** and enter the Elastic IP.
 | `VITE_API_URL` | `https://mockai-api.duckdns.org/admin` |
 | `VITE_GOOGLE_CLIENT_ID` | Your Google client ID |
 
+Also put the backend address in the `Content-Security-Policy` line of [`frontend/vercel.json`](../frontend/vercel.json), in place of `https://16-4-9-37.sslip.io`. The browser blocks calls to any other address.
+
 4. Deploy, and note the site address, such as `https://your-project.vercel.app`.
 
 These values are built into the site. If you change one, redeploy.

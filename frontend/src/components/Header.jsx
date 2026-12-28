@@ -218,13 +218,15 @@ const Header = ({ onToggleMobileMenu }) => {
     setError('');
 
     try {
-      await fetchWithAuth('/change-password', {
+      const data = await fetchWithAuth('/change-password', {
         method: 'PUT',
         body: JSON.stringify({
           old_password: oldPassword,
           new_password: newPassword
         })
       });
+      // Older sessions stop working after a change; keep this one signed in.
+      if (data.access_token) localStorage.setItem('mockai_admin_token', data.access_token);
 
       window.dispatchEvent(new CustomEvent('notify', { detail: { message: 'Password updated successfully', type: 'success' } }));
       setShowPasswordModal(false);

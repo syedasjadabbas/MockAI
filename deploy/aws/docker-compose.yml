@@ -9,7 +9,12 @@ services:
     image: mockai-backend
     restart: unless-stopped
     env_file: .env
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     environment:
+      ENVIRONMENT: production
       MONGO_TARGET: atlas
       AI_PROFILE: report
     volumes:

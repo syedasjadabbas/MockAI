@@ -16,6 +16,7 @@ Data collections:
 import re
 import threading
 from datetime import date, datetime
+from html import escape
 from typing import Optional, List, Dict, Any
 
 from bson import ObjectId
@@ -100,6 +101,9 @@ def _serialize_appointment(doc: dict) -> dict:
 # ---------------------------------------------------------------------------
 
 def _notification_html(apt: dict, event: str, for_mentor: bool, candidate_name: str) -> str:
+    # Names and links are typed by people, so they are escaped before e-mailing.
+    apt = {k: escape(v) if isinstance(v, str) else v for k, v in apt.items()}
+    candidate_name = escape(candidate_name)
     when = f"{apt.get('date')} at {apt.get('start_time')}" + (f" to {apt.get('end_time')}" if apt.get("end_time") else "")
     who = f"with {candidate_name}" if for_mentor else f"with {apt.get('mentor_name')}"
     link = apt.get("meeting_link")
@@ -148,15 +152,15 @@ def _notify_async(apt: dict, mentor: dict, event: str):
 
 class BookAppointmentRequest(BaseModel):
     mentor_id: str
-    slot_id: Optional[str] = None
-    date: str
-    start_time: str
-    end_time: Optional[str] = ""
-    notes: Optional[str] = ""
+    slot_id: Optional[str] = Field(None, max_length=120)
+    date: str = Field(..., max_length=10)
+    start_time: str = Field(..., max_length=20)
+    end_time: Optional[str] = Field("", max_length=20)
+    notes: Optional[str] = Field("", max_length=1000)
 
 
 class CancelAppointmentRequest(BaseModel):
-    reason: Optional[str] = ""
+    reason: Optional[str] = Field("", max_length=500)
 
 
 # ---------------------------------------------------------------------------

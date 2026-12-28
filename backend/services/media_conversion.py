@@ -42,7 +42,7 @@ def has_video_stream(input_path: Path) -> bool:
     try:
         res = subprocess.run(
             [
-                "ffprobe", "-v", "error",
+                "ffprobe", "-v", "error", "-protocol_whitelist", "file",
                 "-select_streams", "v:0",
                 "-show_entries", "stream=codec_type",
                 "-of", "csv=p=0",
@@ -74,6 +74,7 @@ def extract_audio_to_wav(input_path: Path, output_path: Path, sample_rate: int =
         [
             "ffmpeg", "-y",
             "-loglevel", "error",
+            "-protocol_whitelist", "file",  # never open network addresses
             "-i", str(input_path),
             "-vn",                      # drop the video track entirely
             "-acodec", "pcm_s16le",     # LINEAR16
@@ -115,6 +116,7 @@ def normalize_video_to_mp4(
         [
             "ffmpeg", "-y",
             "-loglevel", "error",
+            "-protocol_whitelist", "file",  # never open network addresses
             "-i", str(input_path),
             "-c:v", "libx264",
             "-preset", preset,

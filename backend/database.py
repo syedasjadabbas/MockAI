@@ -160,6 +160,9 @@ def init_db_indexes():
         # Admins indexes
         admins_collection.create_index([("email", 1)], unique=True, background=True)
 
+        # Expired e-mail codes (and pending sign-ups) are deleted automatically
+        otps_collection.create_index([("expires_at", 1)], expireAfterSeconds=0, background=True)
+
         # Survey indexes (one survey per candidate per interview)
         surveys_collection.create_index([("interview_id", 1), ("user_id", 1)], unique=True, background=True)
         surveys_collection.create_index([("created_at", -1)], background=True)

@@ -127,7 +127,7 @@ const Users = () => {
       });
       setUsers([{ ...data, id: data._id.slice(-6).toUpperCase(), interviews: 0, joined: new Date().toISOString().split('T')[0] }, ...users]);
       closeAddModal();
-      showToast('User created successfully');
+      showToast('User created. They can sign in with Google, or set a password with "Forgot password".');
       window.dispatchEvent(new CustomEvent('notify', { detail: { message: `New user created: ${newUserForm.name}`, type: 'success' } }));
       window.dispatchEvent(new Event('dataUpdated'));
     } catch (err) {

@@ -19,18 +19,13 @@ Mounted at prefix /candidate in main.py, parallel to how admin_router is
 mounted at /admin - a fully separate route namespace so nothing here can
 collide with or affect the Admin Panel.
 """
-import hashlib
 import re
 import os
-import random
 import secrets
-import smtplib
 import string
 import time
-from collections import defaultdict
 from datetime import datetime, timedelta
-from email.mime.multipart import MIMEMultipart
-from email.mime.text import MIMEText
+from html import escape
 
 from bson import ObjectId
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -40,7 +35,11 @@ from pydantic import BaseModel, Field
 from database import users_collection, admins_collection, otps_collection, invalidate_cache
 from middleware.candidate_auth import verify_candidate
 from utils.email import send_email
-from utils.auth import SECRET_KEY, ALGORITHM, create_access_token, hash_password, verify_password
+from utils.auth import (
+    SECRET_KEY, ALGORITHM, create_access_token, hash_password, spend_password_check_time, verify_password,
+)
+from utils.otp import check_otp, hash_otp
+from utils.rate_limit import client_ip, limit
 from utils.validators import (
     check_duplicate_email,
     validate_email,
@@ -51,25 +50,6 @@ from utils.google_auth import verify_google_id_token
 from utils.account_lockout import ensure_not_locked, register_failed_attempt, clear_failed_attempts
 
 router = APIRouter()
-
-# Same simple in-memory rate limiter pattern as routes/admin.py's login,
-# kept as its own copy here rather than shared, since neither route needs
-# to touch the other's state.
-_login_attempts: dict = defaultdict(list)
-RATE_LIMIT_WINDOW = 60
-RATE_LIMIT_MAX = 10
-
-
-def _check_login_rate_limit(ip: str):
-    if os.getenv("TESTING") == "1":
-        return
-    now = time.time()
-    attempts = [t for t in _login_attempts[ip] if now - t < RATE_LIMIT_WINDOW]
-    _login_attempts[ip] = attempts
-    if len(attempts) >= RATE_LIMIT_MAX:
-        raise HTTPException(status_code=429, detail="Too many login attempts. Please wait and try again.")
-    _login_attempts[ip].append(now)
-
 
 def _public_user(user: dict) -> dict:
     """Serializes a user document for API responses - never includes the
@@ -89,7 +69,7 @@ def _public_user(user: dict) -> dict:
 # ---------------------------------------------------------------------------
 
 class RegisterRequest(BaseModel):
-    name: str
+    name: str = Field(..., max_length=100)
     email: str
     password: str
     confirm_password: str
@@ -103,7 +83,8 @@ class ResendRegisterOtpRequest(BaseModel):
 
 
 def _send_candidate_registration_otp_email(to_email: str, name: str, otp: str) -> bool:
-    first_name = name.strip().split()[0] if name and name.strip() else "there"
+    # Escaped: the name is typed by a stranger and goes into an e-mail we send.
+    first_name = escape(name.strip().split()[0]) if name and name.strip() else "there"
 
     html_body = f"""<!DOCTYPE html>
 <html>
@@ -164,7 +145,8 @@ def _send_candidate_registration_otp_email(to_email: str, name: str, otp: str) -
 
 @router.post("/register/send-otp")
 @router.post("/register")
-def initiate_candidate_registration(data: RegisterRequest):
+def initiate_candidate_registration(data: RegisterRequest, request: Request):
+    limit("send-code", client_ip(request), 30, 3600)
     normalized_email = data.email.strip().lower()
 
     validate_required({"name": data.name, "email": data.email, "password": data.password})
@@ -186,9 +168,11 @@ def initiate_candidate_registration(data: RegisterRequest):
                 detail=f"Please wait {int(45 - elapsed)}s before requesting another verification code."
             )
 
+    limit("send-code-email", normalized_email, 5, 3600)
+
     # Generate secure 6-digit OTP
     otp = "".join(secrets.choice(string.digits) for _ in range(6))
-    otp_hash = hashlib.sha256(otp.encode("utf-8")).hexdigest()
+    otp_hash = hash_otp(otp)
     hashed_pwd = hash_password(data.password)
 
     # Store pending registration in otps_collection with 5-minute TTL
@@ -216,7 +200,8 @@ def initiate_candidate_registration(data: RegisterRequest):
 
 
 @router.post("/register/verify-otp", status_code=status.HTTP_201_CREATED)
-def verify_candidate_registration_otp(data: VerifyRegisterOtpRequest):
+def verify_candidate_registration_otp(data: VerifyRegisterOtpRequest, request: Request):
+    limit("verify-code", client_ip(request), 60, 600)
     normalized_email = data.email.strip().lower()
     otp_input = data.otp.strip()
 
@@ -235,20 +220,7 @@ def verify_candidate_registration_otp(data: VerifyRegisterOtpRequest):
         otps_collection.delete_one({"_id": record["_id"]})
         raise HTTPException(status_code=400, detail="Verification code has expired. Please request a new code.")
 
-    # Max 5 attempts to protect against brute force
-    attempts = record.get("attempts", 0)
-    if attempts >= 5:
-        otps_collection.delete_one({"_id": record["_id"]})
-        raise HTTPException(status_code=400, detail="Too many failed attempts. Please register again to receive a new code.")
-
-    computed_hash = hashlib.sha256(otp_input.encode("utf-8")).hexdigest()
-    if computed_hash != record.get("otp_hash"):
-        otps_collection.update_one({"_id": record["_id"]}, {"$inc": {"attempts": 1}})
-        remaining = 5 - (attempts + 1)
-        raise HTTPException(
-            status_code=400,
-            detail=f"Invalid verification code. {remaining} attempt{'s' if remaining != 1 else ''} remaining."
-        )
+    check_otp(record, otp_input)  # at most 5 guesses per code
 
     # Re-verify duplicate email before activating account
     check_duplicate_email(normalized_email)
@@ -275,7 +247,8 @@ def verify_candidate_registration_otp(data: VerifyRegisterOtpRequest):
 
 
 @router.post("/register/resend-otp")
-def resend_candidate_registration_otp(data: ResendRegisterOtpRequest):
+def resend_candidate_registration_otp(data: ResendRegisterOtpRequest, request: Request):
+    limit("send-code", client_ip(request), 30, 3600)
     normalized_email = data.email.strip().lower()
 
     record = otps_collection.find_one({
@@ -294,9 +267,10 @@ def resend_candidate_registration_otp(data: ResendRegisterOtpRequest):
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
                 detail=f"Please wait {int(45 - elapsed)}s before requesting another verification code."
             )
+    limit("send-code-email", normalized_email, 5, 3600)
 
     otp = "".join(secrets.choice(string.digits) for _ in range(6))
-    otp_hash = hashlib.sha256(otp.encode("utf-8")).hexdigest()
+    otp_hash = hash_otp(otp)
 
     otps_collection.update_one(
         {"_id": record["_id"]},
@@ -326,7 +300,7 @@ class LoginRequest(BaseModel):
 
 @router.post("/login")
 def login_candidate(data: LoginRequest, request: Request):
-    _check_login_rate_limit(request.client.host if request.client else "unknown")
+    limit("candidate-login", client_ip(request), 10, 60)
     normalized_email = data.email.strip().lower()
 
     user = users_collection.find_one({"email": normalized_email})
@@ -336,11 +310,12 @@ def login_candidate(data: LoginRequest, request: Request):
     # one. The explicit role check below is defense-in-depth in case a non
     # "user" role ever ends up in users_collection.
     if not user or user.get("role") != "user":
+        spend_password_check_time(data.password)
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password")
 
     # FR 2-03: per-account lockout after repeated failures (see utils/account_lockout.py)
     ensure_not_locked(user)
-    if not verify_password(data.password, user.get("password", "")):
+    if not verify_password(data.password, user.get("password") or ""):
         if register_failed_attempt(users_collection, user):
             ensure_not_locked(users_collection.find_one({"_id": user["_id"]}))
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password")
@@ -366,9 +341,7 @@ class GoogleAuthRequest(BaseModel):
 @router.post("/auth/google")
 def google_candidate_auth(data: GoogleAuthRequest, request: Request):
     req_start = time.time()
-    client_ip = request.client.host if request.client else "unknown"
-    print(f"[GoogleAuth Flow] Step 4: FastAPI received POST /candidate/auth/google from IP={client_ip}")
-    _check_login_rate_limit(client_ip)
+    limit("candidate-login", client_ip(request), 10, 60)
 
     # Step 5: Verify Google ID token (handled in verify_google_id_token with timeout & timing)
     google_user = verify_google_id_token(data.id_token)
@@ -377,12 +350,12 @@ def google_candidate_auth(data: GoogleAuthRequest, request: Request):
     name = google_user["name"]
     avatar = google_user.get("avatar")
 
-    print(f"[GoogleAuth Flow] Step 6: Querying MongoDB collections for email={email}")
+    print(f"[GoogleAuth Flow] Step 6: Querying MongoDB collections")
 
     # Cross-collection check: admin accounts must not authenticate as candidate
     admin = admins_collection.find_one({"email": email})
     if admin:
-        print(f"[GoogleAuth Warning] Email {email} is registered as an Admin. Rejecting candidate sign-in.")
+        print(f"[GoogleAuth Warning] The email is registered as an Admin. Rejecting candidate sign-in.")
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="This email is registered as an administrator. Please sign in via the Admin portal."
@@ -410,7 +383,7 @@ def google_candidate_auth(data: GoogleAuthRequest, request: Request):
         user_id = str(user["_id"])
         final_user = users_collection.find_one({"_id": user["_id"]})
     else:
-        print(f"[GoogleAuth Flow] Step 6c: Creating new candidate account in MongoDB for email={email}")
+        print(f"[GoogleAuth Flow] Step 6c: Creating new candidate account in MongoDB")
         new_user = {
             "name": name,
             "email": email,
@@ -431,7 +404,7 @@ def google_candidate_auth(data: GoogleAuthRequest, request: Request):
     access_token = create_access_token(token_payload)
 
     total_elapsed = round((time.time() - req_start) * 1000, 2)
-    print(f"[GoogleAuth Flow] Step 7b: Auth successful in {total_elapsed}ms! Returning token & profile to frontend for {email}")
+    print(f"[GoogleAuth Flow] Step 7b: Auth successful in {total_elapsed}ms! Returning token & profile to frontend")
     return {
         "access_token": access_token,
         "token_type": "bearer",
@@ -644,7 +617,8 @@ def _create_password_reset_token(user_id: str, email: str) -> str:
 
 @router.post("/forgot-password/send-otp")
 @router.post("/forgot-password")
-def send_candidate_password_reset_otp(data: ForgotPasswordRequest):
+def send_candidate_password_reset_otp(data: ForgotPasswordRequest, request: Request):
+    limit("send-code", client_ip(request), 30, 3600)
     normalized_email = data.email.strip().lower()
     validate_email(normalized_email)
     user = users_collection.find_one({"email": normalized_email, "role": "user"})
@@ -655,14 +629,17 @@ def send_candidate_password_reset_otp(data: ForgotPasswordRequest):
         if existing and existing.get("created_at"):
             elapsed = (datetime.utcnow() - existing["created_at"]).total_seconds()
             if elapsed < 45:
-                raise HTTPException(
-                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                    detail=f"Please wait {int(45 - elapsed)}s before requesting another code."
-                )
+                # Same reply as for an unknown address: an error here would
+                # reveal that the account exists.
+                return {"message": GENERIC_RESET_MESSAGE}
+        try:
+            limit("reset-code-email", normalized_email, 5, 3600)
+        except HTTPException:
+            return {"message": GENERIC_RESET_MESSAGE}
 
         # Generate cryptographically secure 6-digit OTP
         otp = "".join(secrets.choice(string.digits) for _ in range(6))
-        otp_hash = hashlib.sha256(otp.encode("utf-8")).hexdigest()
+        otp_hash = hash_otp(otp)
 
         otps_collection.update_one(
             {"email": normalized_email, "type": "candidate_password_reset"},
@@ -688,7 +665,8 @@ def send_candidate_password_reset_otp(data: ForgotPasswordRequest):
 
 
 @router.post("/forgot-password/verify-otp")
-def verify_candidate_password_reset_otp(data: VerifyOtpRequest):
+def verify_candidate_password_reset_otp(data: VerifyOtpRequest, request: Request):
+    limit("verify-code", client_ip(request), 60, 600)
     normalized_email = data.email.strip().lower()
     otp_input = data.otp.strip()
 
@@ -707,20 +685,7 @@ def verify_candidate_password_reset_otp(data: VerifyOtpRequest):
         otps_collection.delete_one({"_id": record["_id"]})
         raise HTTPException(status_code=400, detail="Verification code has expired. Please request a new code.")
 
-    # Max 5 attempts to protect against brute force
-    attempts = record.get("attempts", 0)
-    if attempts >= 5:
-        otps_collection.delete_one({"_id": record["_id"]})
-        raise HTTPException(status_code=400, detail="Too many failed attempts. Please request a new verification code.")
-
-    computed_hash = hashlib.sha256(otp_input.encode("utf-8")).hexdigest()
-    if computed_hash != record.get("otp_hash"):
-        otps_collection.update_one({"_id": record["_id"]}, {"$inc": {"attempts": 1}})
-        remaining = 5 - (attempts + 1)
-        raise HTTPException(
-            status_code=400,
-            detail=f"Invalid verification code. {remaining} attempt{'s' if remaining != 1 else ''} remaining."
-        )
+    check_otp(record, otp_input)  # at most 5 guesses per code
 
     # Mark verified in database and generate bound reset token
     otps_collection.update_one({"_id": record["_id"]}, {"$set": {"verified": True}})
@@ -766,7 +731,8 @@ def reset_candidate_password(data: ResetPasswordRequest):
     # Update password and invalidate the OTP record completely
     users_collection.update_one(
         {"_id": ObjectId(user_id)},
-        {"$set": {"password": hash_password(data.new_password), "failed_login_attempts": 0, "locked_until": None}},
+        {"$set": {"password": hash_password(data.new_password), "password_changed_at": datetime.utcnow(),
+                  "failed_login_attempts": 0, "locked_until": None}},
     )
     otps_collection.delete_one({"email": normalized_email, "type": "candidate_password_reset"})
 
@@ -792,26 +758,17 @@ def change_candidate_password(data: ChangePasswordRequest, token_payload: dict =
     if not user:
         raise HTTPException(status_code=404, detail="Account not found")
 
-    if not verify_password(data.old_password, user.get("password", "")):
+    limit("change-password", str(user["_id"]), 10, 900)
+    if not verify_password(data.old_password, user.get("password") or ""):
         raise HTTPException(status_code=400, detail="Current password is incorrect")
 
     validate_password_strength(data.new_password)
 
     users_collection.update_one(
         {"_id": user["_id"]},
-        {"$set": {"password": hash_password(data.new_password)}},
+        {"$set": {"password": hash_password(data.new_password), "password_changed_at": datetime.utcnow()}},
     )
 
-    # On the existing JWT staying valid after this: it does, until its
-    # normal 24h expiry. This backend has no session store or token
-    # blocklist (verify_token only checks signature/expiry - see
-    # utils/auth.py), so there is nothing server-side to revoke, and adding
-    # one just to invalidate-on-password-change would be exactly the kind
-    # of token infrastructure this phase was told not to introduce. The
-    # practical exposure is small and standard for stateless JWT: only a
-    # token already captured before the change remains usable, and only
-    # until it naturally expires. The frontend still logs the candidate out
-    # immediately after a successful change (forcing a fresh login with the
-    # new password) as a good client-side practice, not because the old
-    # token stops working.
+    # Tokens issued before the change stop working (utils/auth.py
+    # token_is_outdated); the frontend signs the candidate out as well.
     return {"message": "Password updated successfully"}

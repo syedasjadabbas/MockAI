@@ -2,6 +2,22 @@
 {$API_DOMAIN} {
 	encode zstd gzip
 
+	# A recording is at most 25 MB. Bigger uploads are refused before they
+	# reach the backend, so nobody can fill the disk.
+	request_body {
+		max_size 27MB
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy no-referrer
+		Content-Security-Policy "default-src 'none'; frame-ancestors 'none'"
+		-Server
+		-Via
+	}
+
 	# Only used inside the server.
 	handle /internal/* {
 		respond 404

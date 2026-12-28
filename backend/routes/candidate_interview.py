@@ -32,12 +32,12 @@ Mounted at prefix /candidate in main.py, alongside routes/candidate.py's
 router - same namespace, separate file for readability.
 """
 import os
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Optional
 
 from bson import ObjectId
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from database import categories_collection, questions_collection, interviews_collection
 from middleware.candidate_auth import verify_candidate
@@ -49,6 +49,9 @@ router = APIRouter()
 # easy questions keep a practice session to a few minutes (pre-evaluation
 # feedback, Nov 2026).
 QUESTIONS_PER_INTERVIEW = 3
+
+# Stops one account from filling the server with recordings.
+MAX_INTERVIEWS_PER_DAY = int(os.getenv("MAX_INTERVIEWS_PER_DAY", "30"))
 
 
 def _object_id_or_400(id_str: str, label: str = "ID") -> ObjectId:
@@ -236,9 +239,9 @@ def _public_interview(doc: dict, include_questions: bool = True) -> dict:
 
 class StartInterviewRequest(BaseModel):
     category_id: str
-    type: Optional[str] = "technical"
-    role: Optional[str] = None
-    target_role: Optional[str] = None
+    type: Optional[str] = Field("technical", max_length=40)
+    role: Optional[str] = Field(None, max_length=300)
+    target_role: Optional[str] = Field(None, max_length=300)
 
 
 @router.post("/interviews", status_code=status.HTTP_201_CREATED)
@@ -250,6 +253,13 @@ def start_interview(data: StartInterviewRequest, token_payload: dict = Depends(v
         raise HTTPException(status_code=404, detail="Category not found")
     if category.get("status") != "active":
         raise HTTPException(status_code=400, detail="This category is not currently available for interviews")
+
+    started_today = interviews_collection.count_documents({
+        "user_id": token_payload.get("user_id"),
+        "created_at": {"$gte": datetime.utcnow() - timedelta(days=1)},
+    }, limit=MAX_INTERVIEWS_PER_DAY)
+    if started_today >= MAX_INTERVIEWS_PER_DAY:
+        raise HTTPException(status_code=429, detail="You have reached today's interview limit. Please try again tomorrow.")
 
     questions = _load_active_questions(data.category_id, interview_type=data.type,
                                        user_id=token_payload.get("user_id"))
@@ -337,8 +347,8 @@ def get_interview(interview_id: str, token_payload: dict = Depends(verify_candid
 
 class SaveResponseRequest(BaseModel):
     question_id: str
-    duration_seconds: Optional[float] = None
-    size_bytes: Optional[int] = None
+    duration_seconds: Optional[float] = Field(None, ge=0, le=86400)
+    size_bytes: Optional[int] = Field(None, ge=0, le=10**12)
 
 
 @router.post("/interviews/{interview_id}/responses")
@@ -446,7 +456,7 @@ MAX_TEXT_RESPONSE_CHARS = 5000
 
 class TextResponseRequest(BaseModel):
     text: str
-    duration_seconds: Optional[float] = None
+    duration_seconds: Optional[float] = Field(None, ge=0, le=86400)
 
 
 @router.post("/interviews/{interview_id}/responses/{question_id}/text")
@@ -551,6 +561,12 @@ def save_text_response(
 ALLOWED_MEDIA_CONTENT_TYPES = ("video/webm", "audio/webm", "video/mp4", "audio/mp4")
 
 
+def _is_recording(data: bytes) -> bool:
+    """Real WebM or MP4 data. The declared type alone is not enough: FFmpeg
+    would also follow playlist files, which can point at other addresses."""
+    return data.startswith(b"\x1aE\xdf\xa3") or data[4:8] == b"ftyp"
+
+
 def _require_recording_consent(interview: dict, needs_camera: bool) -> None:
     consent = interview.get("recording_consent") or {}
     missing = []
@@ -573,7 +589,7 @@ async def upload_response_media(
     interview_id: str,
     question_id: str,
     file: UploadFile = File(...),
-    duration_seconds: Optional[float] = Form(None),
+    duration_seconds: Optional[float] = Form(None, ge=0, le=86400),
     token_payload: dict = Depends(verify_candidate),
 ):
     interview = _get_owned_interview_or_404(interview_id, token_payload.get("user_id"))
@@ -600,6 +616,9 @@ async def upload_response_media(
         raise HTTPException(status_code=400, detail="Uploaded file is empty")
     if len(data) > max_bytes:
         raise HTTPException(status_code=413, detail=f"Recording exceeds the {max_bytes // (1024 * 1024)}MB limit for a single response")
+
+    if not _is_recording(data):
+        raise HTTPException(status_code=400, detail="This file is not a WebM or MP4 recording.")
 
     extension = "mp4" if content_type.endswith("/mp4") else "webm"
     media_ref = get_media_storage().save(interview_id, question_id, extension, data)
@@ -638,6 +657,7 @@ async def upload_response_media(
 # ---------------------------------------------------------------------------
 
 MAX_PRESENCE_FRAME_BYTES = 300 * 1024
+MAX_PRESENCE_FRAME_SIDE = 4096
 
 
 @router.post("/interviews/{interview_id}/presence-check")
@@ -656,6 +676,16 @@ async def presence_check(
         raise HTTPException(status_code=400, detail="Expected a JPEG, WebP or PNG frame")
     data = await frame.read()
     if not data or len(data) > MAX_PRESENCE_FRAME_BYTES:
+        raise HTTPException(status_code=400, detail="Frame is empty or too large")
+
+    # Checked before decoding: a tiny file can unpack into gigabytes.
+    import io
+    from PIL import Image
+    try:
+        width, height = Image.open(io.BytesIO(data)).size
+    except Exception:
+        raise HTTPException(status_code=400, detail="Frame is not a valid image")
+    if width > MAX_PRESENCE_FRAME_SIDE or height > MAX_PRESENCE_FRAME_SIDE:
         raise HTTPException(status_code=400, detail="Frame is empty or too large")
 
     from services.facial_analyzer import FacialAnalyzer

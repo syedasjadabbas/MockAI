@@ -20,13 +20,23 @@ def validate_required(fields: dict):
 
 
 def validate_email(email: str):
-    if not re.match(r"[^@]+@[^@]+\.[^@]+", email):
+    if len(email) > 254 or not re.fullmatch(r"[^@\s<>\"',;]+@[^@\s<>\"',;]+\.[^@\s<>\"',;]+", email):
         raise HTTPException(status_code=400, detail="Invalid email format")
 
+
+MAX_PASSWORD_LENGTH = 128
+COMMON_PASSWORDS = {
+    "password", "password1", "password12", "password123", "admin123", "admin1234", "12345678",
+    "123456789", "1234567890", "qwerty123", "qwertyuiop", "iloveyou", "11111111", "00000000", "abcd1234",
+}
 
 def validate_password_strength(password: str, min_length: int = 8):
     if not password or len(password) < min_length:
         raise HTTPException(status_code=400, detail=f"Password must be at least {min_length} characters")
+    if len(password) > MAX_PASSWORD_LENGTH:
+        raise HTTPException(status_code=400, detail=f"Password must be at most {MAX_PASSWORD_LENGTH} characters")
+    if password.lower() in COMMON_PASSWORDS:
+        raise HTTPException(status_code=400, detail="This password is too common. Please choose another one.")
 
 
 def check_duplicate_email(email: str, exclude_user_id: str = None):

@@ -81,7 +81,7 @@ def verify_google_id_token(token_str: str) -> dict:
             audience=client_id
         )
         elapsed = round((time.time() - start_time) * 1000, 2)
-        print(f"[GoogleAuth Flow] Step 5: Token successfully verified by Google in {elapsed}ms. Email: {idinfo.get('email')}")
+        print(f"[GoogleAuth Flow] Step 5: Token successfully verified by Google in {elapsed}ms.")
     except requests.exceptions.Timeout:
         print("[GoogleAuth Error] Connection to Google token verification servers timed out.")
         raise HTTPException(
@@ -92,13 +92,13 @@ def verify_google_id_token(token_str: str) -> dict:
         print(f"[GoogleAuth Error] Network error contacting Google servers: {req_err}")
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=f"Network error connecting to Google servers: {str(req_err)}"
+            detail="Could not reach Google. Please try again."
         )
     except ValueError as val_err:
         print(f"[GoogleAuth Error] Token verification ValueError: {val_err}")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=f"Google ID token verification failed: {str(val_err)}"
+            detail="Google sign-in could not be verified. Please try again."
         )
     except HTTPException:
         raise
@@ -106,7 +106,7 @@ def verify_google_id_token(token_str: str) -> dict:
         print(f"[GoogleAuth Error] Token verification Exception ({type(exc).__name__}): {exc}")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=f"Google authentication failed: {str(exc) or type(exc).__name__}"
+            detail="Google sign-in failed. Please try again."
         )
 
     # Verify Issuer

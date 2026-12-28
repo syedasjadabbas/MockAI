@@ -21,5 +21,8 @@ numpy==2.4.6
 scikit-learn==1.9.1
 SpeechRecognition==3.17.0
 requests==2.34.2
+# Needed by the packages above; minimum versions without known vulnerabilities.
+pyasn1>=0.6.5
+filelock>=4.3.0
 pillow==13.0.0
 python-dotenv==1.2.4

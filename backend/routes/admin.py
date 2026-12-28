@@ -15,28 +15,28 @@ from database import (
     set_cached,
     invalidate_cache
 )
-from utils.auth import verify_password, create_access_token, hash_password
+from utils.auth import verify_password, create_access_token, hash_password, spend_password_check_time
+from utils.otp import check_otp, hash_otp
+from utils.rate_limit import client_ip, limit
+from utils.validators import validate_email, validate_password_strength
 from middleware.admin_auth import verify_admin
 from utils.account_lockout import ensure_not_locked, register_failed_attempt, clear_failed_attempts
-from datetime import datetime
-
-from collections import defaultdict
-import time
+from datetime import datetime, timedelta
+from html import escape
+import secrets
+import string
 
 router = APIRouter()
 
-# Simple in-memory rate limiter for login
-_login_attempts: dict = defaultdict(list)
-RATE_LIMIT_WINDOW = 60   # seconds
-RATE_LIMIT_MAX    = 10   # attempts per window
+# mockai.com belongs to someone else: a reset e-mail to an address there would
+# hand them the admin panel.
+NO_RESET_DOMAINS = ("mockai.com",)
+TEMP_PASSWORD_MINUTES = 15
 
-def check_login_rate_limit(ip: str):
-    now = time.time()
-    attempts = [t for t in _login_attempts[ip] if now - t < RATE_LIMIT_WINDOW]
-    _login_attempts[ip] = attempts
-    if len(attempts) >= RATE_LIMIT_MAX:
-        raise HTTPException(status_code=429, detail="Too many login attempts. Please wait and try again.")
-    _login_attempts[ip].append(now)
+def _temp_password_matches(user: dict, password: str) -> bool:
+    expires = user.get("temp_password_expires_at")
+    return bool(expires and expires > datetime.utcnow()
+                and verify_password(password, user.get("temp_password") or ""))
 
 def log_action(action: str, admin_email: str, target: str = "System", severity: str = "info"):
     admin_logs_collection.insert_one({
@@ -57,7 +57,7 @@ class ChangePasswordRequest(BaseModel):
 
 @router.post("/login")
 def admin_login(login_data: LoginRequest, request: Request):
-    check_login_rate_limit(request.client.host if request.client else "unknown")
+    limit("admin-login", client_ip(request), 10, 60)
     normalized_email = login_data.email.strip().lower()
 
     # 1. Find user in admins_collection using email
@@ -65,6 +65,7 @@ def admin_login(login_data: LoginRequest, request: Request):
     
     # 2. If user not found -> return 401
     if not user:
+        spend_password_check_time(login_data.password)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, 
             detail="Invalid email or password"
@@ -78,9 +79,15 @@ def admin_login(login_data: LoginRequest, request: Request):
         
     # 4. Verify password
     # FR 2-03 / FR 33-03: per-account lockout after repeated failures
-    ensure_not_locked(user)
     stored_password = user.get("password") or user.get("password_hash", "")
-    if not verify_password(login_data.password, stored_password):
+    if _temp_password_matches(user, login_data.password):
+        # The e-mailed password was used: it now replaces the old one.
+        admins_collection.update_one({"_id": user["_id"]}, {
+            "$set": {"password": user["temp_password"], "password_changed_at": datetime.utcnow(),
+                     "failed_login_attempts": 0, "locked_until": None},
+            "$unset": {"temp_password": "", "temp_password_expires_at": ""},
+        })
+    elif ensure_not_locked(user) or not verify_password(login_data.password, stored_password):
         if register_failed_attempt(admins_collection, user):
             log_action("ACCOUNT_LOCKED", normalized_email, normalized_email, severity="warning")
             ensure_not_locked(admins_collection.find_one({"_id": user["_id"]}))
@@ -120,21 +127,29 @@ def change_admin_password(
         )
         
     # Verify old password
-    if not verify_password(data.old_password, user.get("password", "")):
+    limit("admin-change-password", user_id, 10, 900)
+    if not verify_password(data.old_password, user.get("password") or user.get("password_hash", "")):
         raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED, 
+            status_code=status.HTTP_400_BAD_REQUEST, 
             detail="Incorrect old password"
         )
         
+    validate_password_strength(data.new_password)
+
     # Hash new password and update
     hashed_new_pw = hash_password(data.new_password)
     admins_collection.update_one(
         {"_id": ObjectId(user_id)},
-        {"$set": {"password": hashed_new_pw}}
+        {"$set": {"password": hashed_new_pw, "password_changed_at": datetime.utcnow()},
+         "$unset": {"temp_password": "", "temp_password_expires_at": ""}}
     )
     
     log_action("UPDATE", user.get("email", "Unknown"), "Admin Password")
-    return {"message": "Password updated successfully"}
+    # Every older session stops working, so this one gets a new token.
+    return {
+        "message": "Password updated successfully",
+        "access_token": create_access_token({"user_id": user_id, "role": "admin"}),
+    }
 
 from fastapi import File, UploadFile
 import uuid
@@ -169,14 +184,18 @@ def update_admin_name(data: UpdateNameRequest, token_payload: dict = Depends(ver
 
 @router.post("/profile-picture")
 async def upload_profile_picture(file: UploadFile = File(...), token_payload: dict = Depends(verify_admin)):
-    if file.content_type not in ["image/jpeg", "image/png"]:
-        raise HTTPException(status_code=400, detail="Only JPG and PNG files are allowed")
-    
-    content = await file.read()
+    content = await file.read(2 * 1024 * 1024 + 1)
     if len(content) > 2 * 1024 * 1024:
         raise HTTPException(status_code=400, detail="File size exceeds 2MB limit")
         
-    ext = file.filename.split(".")[-1]
+    # The type comes from the file itself, never from its name: a web page
+    # named .html must not be stored where browsers would run it.
+    if content.startswith(b"\xff\xd8\xff"):
+        ext = "jpg"
+    elif content.startswith(b"\x89PNG\r\n\x1a\n"):
+        ext = "png"
+    else:
+        raise HTTPException(status_code=400, detail="Only JPG and PNG files are allowed")
     filename = f"{uuid.uuid4()}.{ext}"
     filepath = f"uploads/{filename}"
     
@@ -200,18 +219,23 @@ class ForgotPasswordRequest(BaseModel):
 from utils.email import send_email
 
 @router.post("/forgot-password")
-def forgot_password(data: ForgotPasswordRequest):
-    user = admins_collection.find_one({"email": data.email})
-    if not user:
-        raise HTTPException(status_code=404, detail="Email not found")
-        
-    temp_password = ''.join(random.choices(string.ascii_letters + string.digits, k=8))
-    hashed_pw = hash_password(temp_password)
-    
-    admins_collection.update_one(
-        {"_id": user["_id"]},
-        {"$set": {"password": hashed_pw, "failed_login_attempts": 0, "locked_until": None}}
-    )
+def forgot_password(data: ForgotPasswordRequest, request: Request):
+    email = data.email.strip().lower()
+    limit("admin-forgot", client_ip(request), 5, 3600)
+    # Same reply for every address, so it does not reveal who is an admin.
+    reply = {"message": "If this is an admin email, a temporary password has been sent."}
+    user = admins_collection.find_one({"email": email})
+    if not user or email.endswith(tuple("@" + d for d in NO_RESET_DOMAINS)):
+        return reply
+    limit("admin-forgot-email", email, 3, 3600)
+
+    # The current password keeps working until the temporary one is used, so
+    # a stranger who submits this form cannot lock the admin out.
+    temp_password = ''.join(secrets.choice(string.ascii_letters + string.digits) for _ in range(14))
+    admins_collection.update_one({"_id": user["_id"]}, {"$set": {
+        "temp_password": hash_password(temp_password),
+        "temp_password_expires_at": datetime.utcnow() + timedelta(minutes=TEMP_PASSWORD_MINUTES),
+    }})
     
     html_body = f"""
     <html>
@@ -228,7 +252,7 @@ def forgot_password(data: ForgotPasswordRequest):
           </div>
           
           <p style="color: #ef4444; font-size: 14px; margin-bottom: 0;">
-            <strong>⚠️ Security Warning:</strong> Please change your password immediately after logging in.
+            <strong>It works for {TEMP_PASSWORD_MINUTES} minutes.</strong> Change it right after signing in. If you did not ask for this, ignore this email: your current password still works.
           </p>
         </div>
         <div style="text-align: center; margin-top: 20px; color: #475569; font-size: 12px;">
@@ -237,10 +261,10 @@ def forgot_password(data: ForgotPasswordRequest):
       </body>
     </html>
     """
-    send_email(to_email=data.email, subject="MockAI Admin - Password Reset", html_content=html_body, sender_display_name="MockAI Admin")
+    send_email(to_email=email, subject="MockAI Admin - Password Reset", html_content=html_body, sender_display_name="MockAI Admin")
     
     log_action("UPDATE", user.get("email"), "Forgot Password Reset")
-    return {"message": "Password reset email sent"}
+    return reply
 
 @router.get("/")
 def get_admin_dashboard(token_payload: dict = Depends(verify_admin)):
@@ -546,7 +570,7 @@ def get_users(token_payload: dict = Depends(verify_admin)):
     if cached:
         return cached
 
-    users = list(users_collection.find({"role": {"$ne": "admin"}}, {"password": 0}).sort("created_at", -1))
+    users = list(users_collection.find({"role": {"$ne": "admin"}}, {"password": 0, "failed_login_attempts": 0, "locked_until": 0, "google_id": 0}).sort("created_at", -1))
     
     # 1 single aggregation to get interview counts for all users simultaneously
     pipeline = [
@@ -571,11 +595,6 @@ def validate_required(fields: dict):
         if not value or (isinstance(value, str) and not value.strip()):
             raise HTTPException(status_code=400, detail=f"{key} is required")
 
-def validate_email(email: str):
-    import re
-    if not re.match(r"[^@]+@[^@]+\.[^@]+", email):
-        raise HTTPException(status_code=400, detail="Invalid email format")
-
 def check_duplicate_email(email: str, exclude_user_id: str = None):
     user_query = {"email": email}
     if exclude_user_id:
@@ -586,13 +605,16 @@ def check_duplicate_email(email: str, exclude_user_id: str = None):
 @router.post("/users")
 def create_user(user_data: CreateUserRequest, token_payload: dict = Depends(verify_admin)):
     validate_required({"name": user_data.name, "email": user_data.email})
-    validate_email(user_data.email)
-    check_duplicate_email(user_data.email)
+    email = user_data.email.strip().lower()
+    validate_email(email)
+    check_duplicate_email(email)
 
     new_user = {
         "name": user_data.name,
-        "email": user_data.email,
-        "password": hash_password("password123"),
+        "email": email,
+        # Nobody knows this password. The candidate signs in with Google or
+        # sets their own one through "Forgot password".
+        "password": hash_password(secrets.token_urlsafe(32)),
         "role": "user",
         "created_at": datetime.utcnow()
     }
@@ -814,7 +836,6 @@ class UpdateInterviewRequest(BaseModel):
     status: str
     role: str
 
-import random
 
 @router.patch("/interviews/{id}")
 def update_interview(id: str, data: UpdateInterviewRequest, token_payload: dict = Depends(verify_admin)):
@@ -867,14 +888,16 @@ class SendOtpRequest(BaseModel):
 @router.post("/create/send-otp")
 def send_create_admin_otp(data: SendOtpRequest, token_payload: dict = Depends(verify_admin)):
     validate_required({"name": data.name, "email": data.email})
-    validate_email(data.email)
-    check_duplicate_email(data.email)
-        
-    otp = ''.join(random.choices(string.digits, k=6))
-    
+    email = data.email.strip().lower()
+    validate_email(email)
+    check_duplicate_email(email)
+    limit("admin-create-otp", email, 5, 3600)
+
+    otp = ''.join(secrets.choice(string.digits) for _ in range(6))
     otps_collection.update_one(
-        {"email": data.email},
-        {"$set": {"otp": otp, "created_at": datetime.utcnow()}},
+        {"email": email, "type": "admin_creation"},
+        {"$set": {"otp_hash": hash_otp(otp), "attempts": 0, "created_at": datetime.utcnow(),
+                  "expires_at": datetime.utcnow() + timedelta(minutes=10)}},
         upsert=True
     )
     
@@ -883,7 +906,7 @@ def send_create_admin_otp(data: SendOtpRequest, token_payload: dict = Depends(ve
       <body style="font-family: 'Inter', Arial, sans-serif; background-color: #080a10; padding: 40px 20px; margin: 0;">
         <div style="max-width: 500px; margin: 0 auto; background-color: #0f1624; border: 1px solid rgba(255, 255, 255, 0.05); padding: 30px; border-radius: 16px; box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.5);">
           <h2 style="color: #ffffff; margin-top: 0; font-size: 24px; font-weight: 700;">Admin Verification</h2>
-          <p style="color: #94a3b8; font-size: 15px; line-height: 1.5;">Hello {data.name},</p>
+          <p style="color: #94a3b8; font-size: 15px; line-height: 1.5;">Hello {escape(data.name)},</p>
           <p style="color: #94a3b8; font-size: 15px; line-height: 1.5;">You are being added as an Admin to MockAI. Your verification code is:</p>
           
           <div style="background: rgba(99, 102, 241, 0.1); border: 1px solid rgba(99, 102, 241, 0.2); padding: 16px; text-align: center; border-radius: 8px; margin: 24px 0;">
@@ -895,7 +918,7 @@ def send_create_admin_otp(data: SendOtpRequest, token_payload: dict = Depends(ve
       </body>
     </html>
     """
-    send_email(to_email=data.email, subject="MockAI Admin - Verify Email", html_content=html_body, sender_display_name="MockAI Admin")
+    send_email(to_email=email, subject="MockAI Admin - Verify Email", html_content=html_body, sender_display_name="MockAI Admin")
         
     return {"message": "OTP sent successfully"}
 
@@ -908,16 +931,19 @@ class CreateAdminRequest(BaseModel):
 @router.post("/create")
 def create_admin(data: CreateAdminRequest, token_payload: dict = Depends(verify_admin)):
     validate_required({"name": data.name, "email": data.email, "password": data.password, "otp": data.otp})
-    validate_email(data.email)
-    check_duplicate_email(data.email)
-        
-    otp_record = otps_collection.find_one({"email": data.email, "otp": data.otp})
-    if not otp_record:
+    email = data.email.strip().lower()
+    validate_email(email)
+    validate_password_strength(data.password)
+    check_duplicate_email(email)
+
+    otp_record = otps_collection.find_one({"email": email, "type": "admin_creation"})
+    if not otp_record or otp_record["expires_at"] < datetime.utcnow():
         raise HTTPException(status_code=400, detail="Invalid or expired OTP")
+    check_otp(otp_record, data.otp.strip())
         
     new_admin = {
         "name": data.name,
-        "email": data.email,
+        "email": email,
         "password": hash_password(data.password),
         "role": "admin",
         "created_at": datetime.utcnow(),
@@ -925,11 +951,11 @@ def create_admin(data: CreateAdminRequest, token_payload: dict = Depends(verify_
     }
     
     admins_collection.insert_one(new_admin)
-    otps_collection.delete_one({"email": data.email})
+    otps_collection.delete_one({"_id": otp_record["_id"]})
     
     admin_user = admins_collection.find_one({"_id": ObjectId(token_payload.get("user_id"))})
     admin_email = admin_user.get("email") if admin_user else "Unknown Admin"
-    log_action("CREATE_ADMIN", admin_email, data.email)
+    log_action("CREATE_ADMIN", admin_email, email)
     
     return {"message": "Admin created successfully"}
 
@@ -1005,7 +1031,7 @@ def get_categories(
     if status_filter and status_filter.lower() != "all":
         query["status"] = status_filter.lower()
     if search and search.strip():
-        term = search.strip()
+        term = re.escape(search.strip())
         query["$or"] = [
             {"name": {"$regex": term, "$options": "i"}},
             {"description": {"$regex": term, "$options": "i"}}
@@ -1233,7 +1259,7 @@ def get_questions(
         query["type"] = type
         
     if search and search.strip():
-        term = search.strip()
+        term = re.escape(search.strip())
         query["$or"] = [
             {"question_text": {"$regex": term, "$options": "i"}},
             {"expected_answer": {"$regex": term, "$options": "i"}},
