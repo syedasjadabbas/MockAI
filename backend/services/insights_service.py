@@ -59,7 +59,7 @@ def _main_points(per_question_results: List[Dict]) -> List[Dict]:
         if analysis.get("status") != "completed":
             continue
         for p in analysis.get("key_points") or []:
-            found.append({"question": i, "text": p["text"], "status": p["status"],
+            found.append({"question": i, "text": p["text"], "status": p["status"], "guide": bool(p.get("guide")),
                           "score": float(analysis.get("content_score") or 0.0)})
     return found
 
@@ -303,7 +303,8 @@ def generate_interview_insights(
     points_missing = sorted((p for p in main_points if p["status"] == "missing"), key=lambda p: p["score"])
     if points_covered:
         best = max(points_covered, key=lambda p: p["score"])
-        strengths.append(f"Main points covered: {len(points_covered)} of {len(main_points)}, for example in question {best['question']}: \"{_quote_point(best['text'])}\".")
+        example = "" if best["guide"] else f", for example in question {best['question']}: \"{_quote_point(best['text'])}\""
+        strengths.append(f"Main points covered: {len(points_covered)} of {len(main_points)}{example}.")
         strengths_detail.append({
             "category": "Technical",
             "title": "Main points covered",
@@ -556,7 +557,8 @@ def generate_interview_insights(
         # One point for each of the two weakest answers.
         picks = list({p["question"]: p for p in reversed(points_missing)}.values())
         for p in sorted(picks, key=lambda p: p["score"])[:2]:
-            suggestions.append(f"Practise question {p['question']} again and add this point in your own words: \"{_quote_point(p['text'])}\".")
+            how = "add what was missing" if p["guide"] else "add this point in your own words"
+            suggestions.append(f"Practise question {p['question']} again and {how}: \"{_quote_point(p['text'])}\".")
         coaching_guidance.append({
             "domain": "Knowledge",
             "action": f"Add the missing points (start with question {points_missing[0]['question']})",

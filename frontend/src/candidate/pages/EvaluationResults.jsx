@@ -552,6 +552,12 @@ const EvaluationResults = () => {
                                   </ul>
                                 </div>
                               )}
+                              {qEval?.text_analysis?.guidance && (
+                                <div>
+                                  <p className="text-xs font-semibold mb-1" style={{ color: 'var(--c-text)' }}>What interviewers look for here</p>
+                                  <p className="text-sm leading-relaxed" style={{ color: 'var(--c-text-secondary)' }}>{qEval.text_analysis.guidance}</p>
+                                </div>
+                              )}
                               {points.length === 0 && (covered.length > 0 || missing.length > 0) && (
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                   {covered.length > 0 && (

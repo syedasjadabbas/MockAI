@@ -19,6 +19,7 @@ from typing import Dict, List, Optional, Set, Tuple
 
 from services.ai_interfaces import NLPService, TextAnalysisResult
 from services.ai_profile import sentence_model_name, REPORT_SENTENCE_MODEL
+from services.story_scoring import score_story, story_kind
 
 # ---------------------------------------------------------------------------
 # Per-model similarity calibration.
@@ -833,9 +834,17 @@ def analyze_transcript(
             comp_score = min(100.0, length_ratio * 100.0)
 
         points: List[Dict] = []
+        kind, score_limit = None, 100.0
         if expected_answer and expected_answer.strip():
-            scored = _score_against_points(analyzer, question_text, expected_answer, clean_transcript, sim_question)
+            kind = story_kind(question_text)
+            if kind:
+                scored = score_story(kind, clean_transcript, max(
+                    [sim_expected_full, sim_question]
+                    + analyzer.compute_similarities_batch(question_text, _answer_windows(clean_transcript))))
+            else:
+                scored = _score_against_points(analyzer, question_text, expected_answer, clean_transcript, sim_question)
             points = scored["points"]
+            score_limit = min(score_limit, scored.get("limit", 100.0))
             if not is_echo and not is_fragment:
                 sem_score, cov_score = scored["semantic"], scored["coverage"]
                 rel_score, comp_score = scored["relevance"], scored["completeness"]
@@ -846,8 +855,8 @@ def analyze_transcript(
         if points and word_count < MIN_WORDS_FOR_FULL_SCORE:
             # A few words can match one point well but cannot explain the topic.
             raw_composite = min(raw_composite, 40.0 + 2.5 * word_count)
-        content_score = round(min(100.0, max(0.0, raw_composite)), 1)
-        if content_score < 25 or is_echo or is_fragment:
+        content_score = round(min(score_limit, max(0.0, raw_composite)), 1)
+        if content_score < (10 if kind else 25) or is_echo or is_fragment:
             # A loose match inside an answer that misses the question is not credit.
             points = [{**p, "status": "missing"} for p in points]
         n_points = len(points)
@@ -869,7 +878,8 @@ def analyze_transcript(
         elif content_score >= 55:
             notes = f"Good answer: {points_line}. More detail would make it stronger." if points else "Good answer that covers the basics. More detail would make it stronger."
         elif content_score < 25:
-            notes = "This answer did not match what the question asks."
+            notes = ("This answer left out most of what the question asks for. Use a real example of your own." if kind
+                     else "This answer did not match what the question asks.")
         else:
             notes = f"Partial answer: {points_line}." if points else "Partial answer: some key points were missing."
 
@@ -884,6 +894,9 @@ def analyze_transcript(
             "covered_concepts": _tidy_concepts(covered if cov_score >= 40 else covered_target, tags, 8),
             "missing_concepts": _tidy_concepts(missing, tags, 5),
             "key_points": points,
+            # Story questions list the parts of a good story as points, so what
+            # interviewers look for in this question is given separately.
+            "guidance": expected_answer.strip() if kind else None,
             "notes": notes,
             "model": nlp_model_label(),
             "error": None,

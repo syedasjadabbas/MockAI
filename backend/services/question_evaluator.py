@@ -211,6 +211,7 @@ def evaluate_question_response(
         "covered_concepts": nlp_result["covered_concepts"],
         "missing_concepts": nlp_result["missing_concepts"],
         "key_points": nlp_result.get("key_points", []),
+        "guidance": nlp_result.get("guidance"),
         "notes": nlp_result["notes"],
         "model": nlp_result.get("model", "unknown"),
         "error": nlp_result.get("error"),
