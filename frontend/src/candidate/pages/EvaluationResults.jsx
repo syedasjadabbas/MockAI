@@ -32,6 +32,13 @@ import FullAnalysis from '../components/FullAnalysis';
 import { getActiveInterview, getRealEvaluation, startEvaluation, endInterview, deleteRecordings } from '../services/candidateApi';
 import { formatDate } from '../../utils/dateFormat';
 
+// Main points of the model answer, compared with what the candidate said
+const pointStatus = {
+  covered: { icon: Check, tone: 'success', label: 'You covered' },
+  partly: { icon: AlertCircle, tone: 'warning', label: 'Partly covered' },
+  missing: { icon: Plus, tone: 'accent', label: 'Add this' },
+};
+
 // FR17-FR23 - Real Multimodal Evaluation Results (Assessment Report Layout)
 const EvaluationResults = () => {
   const { id } = useParams();
@@ -475,6 +482,7 @@ const EvaluationResults = () => {
                       const transcript = qEval?.asr?.transcript;
                       const covered = qEval?.text_analysis?.covered_concepts || [];
                       const missing = qEval?.text_analysis?.missing_concepts || qEval?.missing_concepts || [];
+                      const points = qEval?.text_analysis?.key_points || [];
                       const delivery = qEval?.delivery;
                       const wpm = delivery?.words_per_minute;
                       const fillers = delivery?.filler_count ?? delivery?.filler_words_count;
@@ -521,7 +529,30 @@ const EvaluationResults = () => {
                                   <p className="text-sm leading-relaxed pl-3 border-l-2 italic" style={{ color: 'var(--c-text)', borderColor: 'var(--c-border)' }}>“{transcript}”</p>
                                 </div>
                               )}
-                              {(covered.length > 0 || missing.length > 0) && (
+                              {!typed && transcript && (qEval?.text_analysis?.content_score ?? 100) < 25 && (
+                                <p className="text-xs leading-relaxed" style={{ color: 'var(--c-text-secondary)' }}>
+                                  Not what you said? The speech recognition may have misheard you. Speak closer to the microphone in a quiet room.
+                                </p>
+                              )}
+                              {points.length > 0 && (
+                                <div>
+                                  <p className="text-xs font-semibold mb-2" style={{ color: 'var(--c-text)' }}>What a strong answer includes</p>
+                                  <ul className="space-y-2">
+                                    {points.map((p) => {
+                                      const { icon: PointIcon, tone, label } = pointStatus[p.status] || pointStatus.missing;
+                                      return (
+                                        <li key={p.text} className="flex items-start gap-2.5 text-sm leading-relaxed">
+                                          <PointIcon className="w-4 h-4 shrink-0 mt-1" style={{ color: `var(--c-${tone})` }} aria-hidden="true" />
+                                          <span style={{ color: 'var(--c-text-secondary)' }}>
+                                            <strong className="font-semibold" style={{ color: 'var(--c-text)' }}>{label}: </strong>{p.text}
+                                          </span>
+                                        </li>
+                                      );
+                                    })}
+                                  </ul>
+                                </div>
+                              )}
+                              {points.length === 0 && (covered.length > 0 || missing.length > 0) && (
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                   {covered.length > 0 && (
                                     <div>

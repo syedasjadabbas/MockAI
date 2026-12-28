@@ -29,7 +29,7 @@ def expect(cond, msg):
 class FakeASR:
     calls = 0
 
-    def transcribe(self, media_url, duration_seconds=None):
+    def transcribe(self, media_url, duration_seconds=None, question_text=None):
         FakeASR.calls += 1
         return SimpleNamespace(transcript="a real answer", status="completed", provider="fake", __dataclass_fields__={})
 

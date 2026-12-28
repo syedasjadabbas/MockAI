@@ -45,6 +45,25 @@ def _question_number(per_question_results: List[Dict], target: Dict) -> int:
     return 0
 
 
+def _quote_point(text: str, max_words: int = 26) -> str:
+    """A main point of the model answer, short enough for a feedback line."""
+    words = text.strip().rstrip(".").split()
+    return " ".join(words[:max_words]) + ("..." if len(words) > max_words else "")
+
+
+def _main_points(per_question_results: List[Dict]) -> List[Dict]:
+    """Every answered question's main points with the question number."""
+    found = []
+    for i, q in enumerate(per_question_results, start=1):
+        analysis = q.get("text_analysis") or {}
+        if analysis.get("status") != "completed":
+            continue
+        for p in analysis.get("key_points") or []:
+            found.append({"question": i, "text": p["text"], "status": p["status"],
+                          "score": float(analysis.get("content_score") or 0.0)})
+    return found
+
+
 def generate_interview_insights(
     per_question_results: List[Dict],
     overall_score: float,
@@ -168,10 +187,12 @@ def generate_interview_insights(
         f"and how you came across on camera (20%), across {answered_q} answered question(s). Harder questions count more."
     ]
     if has_nlp:
-        covered_n = len(tech_metrics.get("covered_concepts", []))
+        scored_points = _main_points(per_question_results)
+        covered_n = (sum(p["status"] == "covered" for p in scored_points) if scored_points
+                     else len(tech_metrics.get("covered_concepts", [])))
         score_rationale_parts.append(
             f"What you said scored {round(content_score, 1)}%: your answers were compared with what a strong answer covers, "
-            f"and you covered {covered_n} key point(s)."
+            f"and you covered {covered_n}{f' of {len(scored_points)}' if scored_points else ''} main point(s)."
         )
     else:
         score_rationale_parts.append("What you said was not scored because the transcript was missing.")
@@ -276,7 +297,20 @@ def generate_interview_insights(
     strengths_detail: List[Dict] = []
 
     covered = tech_metrics.get("covered_concepts", [])
-    if covered:
+    main_points = _main_points(per_question_results)
+    points_covered = [p for p in main_points if p["status"] == "covered"]
+    # Weakest answer first, so the advice starts where it helps most.
+    points_missing = sorted((p for p in main_points if p["status"] == "missing"), key=lambda p: p["score"])
+    if points_covered:
+        best = max(points_covered, key=lambda p: p["score"])
+        strengths.append(f"Main points covered: {len(points_covered)} of {len(main_points)}, for example in question {best['question']}: \"{_quote_point(best['text'])}\".")
+        strengths_detail.append({
+            "category": "Technical",
+            "title": "Main points covered",
+            "description": "Your answers included points that a strong answer is expected to cover.",
+            "evidence": f"{len(points_covered)} of {len(main_points)} main points",
+        })
+    elif covered and not main_points:
         strengths.append(f"Key points covered: you explained {', '.join(covered[:3])} well.")
         strengths_detail.append({
             "category": "Technical",
@@ -383,7 +417,17 @@ def generate_interview_insights(
     weaknesses_detail: List[Dict] = []
 
     missing = tech_metrics.get("missing_concepts", [])
-    if missing:
+    if points_missing:
+        first = points_missing[0]
+        weaknesses.append(f"Missing points: {len(points_missing)} of {len(main_points)} main points did not come up. In question {first['question']} you left out: \"{_quote_point(first['text'])}\".")
+        weaknesses_detail.append({
+            "category": "Technical",
+            "title": "Missing points",
+            "description": "Important points a strong answer would include did not come up.",
+            "evidence": f"Question {first['question']}: {_quote_point(first['text'])}",
+            "severity": "High" if content_score < 60.0 else "Medium",
+        })
+    elif missing and not main_points:
         weaknesses.append(f"Missing key points: your answers did not cover {', '.join(missing[:3])}.")
         weaknesses_detail.append({
             "category": "Technical",
@@ -508,7 +552,18 @@ def generate_interview_insights(
     coaching_guidance: List[Dict] = []
     preparation_strategies: List[str] = []
 
-    if missing:
+    if points_missing:
+        # One point for each of the two weakest answers.
+        picks = list({p["question"]: p for p in reversed(points_missing)}.values())
+        for p in sorted(picks, key=lambda p: p["score"])[:2]:
+            suggestions.append(f"Practise question {p['question']} again and add this point in your own words: \"{_quote_point(p['text'])}\".")
+        coaching_guidance.append({
+            "domain": "Knowledge",
+            "action": f"Add the missing points (start with question {points_missing[0]['question']})",
+            "practice_strategy": "Open the question, read the points marked as missing, then answer again out loud without looking.",
+            "target_metric": "Cover most main points in each answer",
+        })
+    elif missing and not main_points:
         suggestions.append(f"Review the missing points: prepare short, real examples that show {', '.join(missing[:2])}.")
         coaching_guidance.append({
             "domain": "Knowledge",
@@ -574,7 +629,12 @@ def generate_interview_insights(
     preparation_strategies.append(
         "Practise under real conditions: record timed answers of about two minutes and read back your transcript."
     )
-    if missing:
+    if points_missing:
+        weak = sorted({p["question"] for p in points_missing})
+        preparation_strategies.append(
+            f"Study the points marked as missing in question{'s' if len(weak) > 1 else ''} {', '.join(map(str, weak))}, then retake the interview."
+        )
+    elif missing and not main_points:
         preparation_strategies.append(
             f"Focus your next study session on {', '.join(missing[:2])}, with real examples."
         )

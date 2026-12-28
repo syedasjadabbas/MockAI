@@ -28,6 +28,7 @@ transcript presented as complete.
 """
 import logging
 import os
+import re
 import tempfile
 import uuid
 import wave
@@ -56,6 +57,18 @@ def _read_wav_pcm(wav_path: Path):
     """Returns (pcm_bytes, sample_rate, sample_width) of a mono PCM WAV."""
     with wave.open(str(wav_path), "rb") as wf:
         return wf.readframes(wf.getnframes()), wf.getframerate(), wf.getsampwidth()
+
+
+def _best_alternative(result, question_text: Optional[str]) -> str:
+    """Google returns several guesses of what was said, best first. Another
+    guess is preferred only if it contains more of the question's own words
+    ("data" instead of "date"). The model answer is never used here."""
+    guesses = [a["transcript"].strip() for a in (result or {}).get("alternative", []) if a.get("transcript")] \
+        if isinstance(result, dict) else []
+    if not guesses:
+        return ""
+    expected = {w for w in re.findall(r"[a-z]+", (question_text or "").lower()) if len(w) > 3}
+    return max(guesses, key=lambda g: len(expected & set(re.findall(r"[a-z]+", g.lower()))))
 
 
 def _split_pcm(pcm: bytes, sample_rate: int) -> List[bytes]:
@@ -94,7 +107,8 @@ class GoogleSpeechASRService(ASRService):
         """The recognizer transcribe() will try first."""
         return CLOUD_PROVIDER if self.is_configured() else WEB_PROVIDER
 
-    def transcribe(self, media_url: Optional[str], duration_seconds: Optional[float] = None) -> ASRResult:
+    def transcribe(self, media_url: Optional[str], duration_seconds: Optional[float] = None,
+                   question_text: Optional[str] = None) -> ASRResult:
         if not media_url:
             return ASRResult(status="failed", provider=self.provider_name(), error="No media reference was provided for this response")
 
@@ -152,7 +166,8 @@ class GoogleSpeechASRService(ASRService):
                 for index, chunk in enumerate(chunks):
                     audio_data = sr.AudioData(chunk, sample_rate, sample_width)
                     try:
-                        parts.append(recognizer.recognize_google(audio_data, language=self.language_code).strip())
+                        result = recognizer.recognize_google(audio_data, language=self.language_code, show_all=True)
+                        parts.append(_best_alternative(result, question_text))
                     except sr.UnknownValueError:
                         # Clean silence / no audible speech in this chunk
                         continue

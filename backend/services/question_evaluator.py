@@ -162,14 +162,14 @@ def evaluate_question_response(
         # (Must have >= 55% content score, demonstrate target concepts, and not be an echo or fragment)
         display_concepts = target_covered if target_covered else covered
         if content_score >= 55.0 and len(display_concepts) >= 1 and not is_echo and not is_fragment:
-            strengths.append(f"You clearly explained {', '.join(display_concepts[:3])}.")
+            strengths.append(f"You explained {', '.join(display_concepts[:3])}.")
 
         if delivery_result.get("pacing") == "Optimal":
             strengths.append(f"Good speaking pace ({delivery_result.get('words_per_minute')} WPM).")
         elif delivery_result.get("fluency_indicator") == "Fluent":
             strengths.append("You spoke smoothly with little hesitation.")
         if content_score >= 80.0:
-            strengths.append("Thorough answer that covered what was asked.")
+            strengths.append("Strong answer that covered what was asked.")
         if facial_analysis_data.get("status") == "completed":
             indicators = facial_analysis_data.get("behavioral_indicators", {})
             if indicators.get("composure_index") == "Composed & Stable":
@@ -181,7 +181,10 @@ def evaluate_question_response(
             strengths.append("Confident, direct tone.")
 
         missing_concepts = nlp_result.get("missing_concepts", [])
-        feedback = f"{nlp_result['notes']} {delivery_result['notes']} {language_result.get('notes', '')}".strip()
+        content_note = nlp_result["notes"]
+        if not is_typed and content_score < 25 and not is_echo and not is_fragment:
+            content_note += " If the text shown is not what you said, speak closer to the microphone in a quiet room."
+        feedback = f"{content_note} {delivery_result['notes']} {language_result.get('notes', '')}".strip()
 
     # Camera presence / expression flags: measured even for unanswered takes,
     # so a candidate who walked away is told so.
@@ -207,6 +210,7 @@ def evaluate_question_response(
         "completeness_score": nlp_result["completeness_score"],
         "covered_concepts": nlp_result["covered_concepts"],
         "missing_concepts": nlp_result["missing_concepts"],
+        "key_points": nlp_result.get("key_points", []),
         "notes": nlp_result["notes"],
         "model": nlp_result.get("model", "unknown"),
         "error": nlp_result.get("error"),

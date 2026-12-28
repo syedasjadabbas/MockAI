@@ -369,7 +369,10 @@ def analyze_language(transcript: Optional[str], mode: str = "spoken") -> Dict:
     if is_report_profile():
         bert_acceptability = _BertGrammarScorer().acceptability(_grammar_chunks(raw, mode))
         if bert_acceptability is not None:
-            grammar_score = round(0.6 * bert_acceptability * 100.0 + 0.4 * rule_grammar_score, 1)
+            # A transcript has no punctuation and can contain misheard words,
+            # which the model marks as bad grammar, so it counts less there.
+            weight = 0.6 if mode == "text" else 0.3
+            grammar_score = round(weight * bert_acceptability * 100.0 + (1 - weight) * rule_grammar_score, 1)
             method = BERT_METHOD
 
     # ---------------- Clarity ----------------

@@ -382,6 +382,124 @@ class BertSemanticAnalyzer:
         return covered, missing
 
 
+# ---------------------------------------------------------------------------
+# Main points of the model answer
+#
+# An answer is compared with each point of the model answer, so a correct
+# answer in the candidate's own words is credited and feedback can name the
+# point that was left out. Repeating the question's words makes any answer
+# look similar, including a wrong one, so each similarity is the average of two:
+# the full texts, and the texts without the question's own words.
+# Limits chosen on the "tune" half of scoring_benchmark.py.
+# ---------------------------------------------------------------------------
+POINT_SIM_MIN, POINT_SIM_FULL = 0.30, 0.60
+ANSWER_SIM_MIN, ANSWER_SIM_FULL = 0.15, 0.65
+KEYWORD_SHARE_FULL = 0.40
+KEYWORD_WEIGHT = 0.50
+WINDOW_WORDS, WINDOW_STEP = 16, 8
+MIN_WORDS_FOR_FULL_SCORE = 15
+
+
+def _unit(value: float) -> float:
+    return max(0.0, min(1.0, value))
+
+
+def _split_points(model_answer: str) -> List[str]:
+    """Splits a model answer into its main points (sentences)."""
+    points: List[str] = []
+    for part in re.split(r"(?<=[.!?])\s+|;\s+", model_answer.strip()):
+        part = part.strip()
+        if not part:
+            continue
+        if points and len(part.split()) < 5:
+            points[-1] += " " + part
+        else:
+            points.append(part)
+    return [p[0].upper() + p[1:] for p in points]
+
+
+def _without_question_words(text: str, question_stems: Set[str]) -> str:
+    kept = [w for w in re.findall(r"[a-zA-Z0-9'%-]+", text) if _stem(w) not in question_stems]
+    return " ".join(kept) or "nothing"
+
+
+def _answer_windows(text: str) -> List[str]:
+    """Overlapping stretches of the answer. Speech recognition returns no
+    punctuation, so sentences cannot be used."""
+    words = text.split()
+    if len(words) <= WINDOW_WORDS:
+        return [text]
+    last = len(words) - WINDOW_WORDS + WINDOW_STEP
+    return [" ".join(words[i:i + WINDOW_WORDS]) for i in range(0, last, WINDOW_STEP)] + [text]
+
+
+def _score_against_points(analyzer: "BertSemanticAnalyzer", question_text: str, model_answer: str,
+                          transcript: str, sim_question: float) -> Dict:
+    """Scores (0-100) and the main points covered, partly covered or missing."""
+    import torch
+    from sentence_transformers import util
+
+    question_stems = {_stem(w) for w in _extract_keywords(question_text)}
+    points = _split_points(model_answer)
+    references = points + [model_answer]
+    bare_answer = _without_question_words(transcript, question_stems)
+    versions = [
+        (references, transcript),
+        ([_without_question_words(t, question_stems) for t in references], bare_answer),
+    ]
+    texts, layout = [], []
+    for refs, answer in versions:
+        windows = _answer_windows(answer) + [answer]
+        layout.append((len(texts), len(refs), len(windows)))
+        texts += refs + windows
+    name = analyzer._model_name
+    point_sims, answer_sim = [0.0] * len(points), 0.0
+    with torch.inference_mode():
+        emb = analyzer.get_model().encode(texts, convert_to_tensor=True, show_progress_bar=False)
+        for start, n_refs, n_windows in layout:
+            split = start + n_refs
+            sims = util.cos_sim(emb[start:split], emb[split:split + n_windows])
+            for i, best in enumerate(sims[:-1].max(dim=1).values):
+                point_sims[i] += _calibrate(float(best), name) / 2
+            answer_sim += _calibrate(float(sims[-1, -1]), name) / 2
+
+    model_stems = {_stem(w) for w in _extract_keywords(model_answer)} - question_stems
+    answer_stems = {_stem(w) for w in _extract_keywords(transcript)}
+    keyword_share = len(model_stems & answer_stems) / max(1, len(model_stems))
+
+    credits = [_unit((s - POINT_SIM_MIN) / (POINT_SIM_FULL - POINT_SIM_MIN)) for s in point_sims]
+    coverage = ((1 - KEYWORD_WEIGHT) * sum(credits) / len(credits)
+                + KEYWORD_WEIGHT * _unit(keyword_share / KEYWORD_SHARE_FULL))
+    substance = _unit(0.35 + 1.3 * coverage)
+    word_count = len(transcript.split())
+    return {
+        "semantic": 100 * substance * _unit((answer_sim - ANSWER_SIM_MIN) / (ANSWER_SIM_FULL - ANSWER_SIM_MIN)),
+        "coverage": 100 * coverage,
+        "relevance": 100 * substance * max(_unit((sim_question - 0.12) / 0.5), 0.85 * _unit(keyword_share / 0.4)),
+        "completeness": 100 * _unit(max(word_count / 25, coverage)) * _unit(2 * coverage),
+        "points": [{"text": p, "status": "covered" if c >= 0.5 else "partly" if c > 0.0 else "missing"}
+                   for p, c in zip(points, credits)],
+    }
+
+
+def _tidy_concepts(concepts: List[str], tags: Optional[List[str]], limit: int) -> List[str]:
+    """Concepts for display: the question's own tags first, without near
+    repeats such as "layer" / "layers" / "neural" / "neural network"."""
+    tag_set = {t.strip().lower() for t in tags or [] if isinstance(t, str)}
+    tagged = [c for c in concepts if c in tag_set]
+    if len(tagged) >= 2:
+        concepts = tagged  # single words of the model answer add only noise
+    kept: List[str] = []
+    seen: Set[str] = set()
+    for c in sorted(concepts, key=lambda c: (c not in tag_set, " " not in c, c)):
+        stems = {_stem(w) for w in c.split()}
+        if stems <= seen:
+            continue
+        seen |= stems
+        kept.append(c)
+    return kept[:limit]
+
+
 def _heuristic_analysis(
     question_text: str,
     expected_answer: Optional[str],
@@ -714,10 +832,32 @@ def analyze_transcript(
         else:
             comp_score = min(100.0, length_ratio * 100.0)
 
+        points: List[Dict] = []
+        if expected_answer and expected_answer.strip():
+            scored = _score_against_points(analyzer, question_text, expected_answer, clean_transcript, sim_question)
+            points = scored["points"]
+            if not is_echo and not is_fragment:
+                sem_score, cov_score = scored["semantic"], scored["coverage"]
+                rel_score, comp_score = scored["relevance"], scored["completeness"]
+
         # Composite Content Score (FR16-01, FR16-02, FR16-03):
         # 40% Semantic Answer Alignment + 35% Concept Mastery + 15% Question Relevance + 10% Depth
         raw_composite = (0.40 * sem_score) + (0.35 * cov_score) + (0.15 * rel_score) + (0.10 * comp_score)
+        if points and word_count < MIN_WORDS_FOR_FULL_SCORE:
+            # A few words can match one point well but cannot explain the topic.
+            raw_composite = min(raw_composite, 40.0 + 2.5 * word_count)
         content_score = round(min(100.0, max(0.0, raw_composite)), 1)
+        if content_score < 25 or is_echo or is_fragment:
+            # A loose match inside an answer that misses the question is not credit.
+            points = [{**p, "status": "missing"} for p in points]
+        n_points = len(points)
+        n_covered = sum(p["status"] == "covered" for p in points)
+        n_partly = sum(p["status"] == "partly" for p in points)
+        noun = f"main point{'s' if n_points != 1 else ''}"
+        if n_covered:
+            points_line = f"you covered {n_covered} of {n_points} {noun}" + (f" and partly covered {n_partly} more" if n_partly else "")
+        else:
+            points_line = f"you partly covered {n_partly} of {n_points} {noun}"
 
         # Generate explainable grounded feedback summary
         if is_echo:
@@ -725,26 +865,13 @@ def analyze_transcript(
         elif is_fragment:
             notes = f"Your answer was very short ({word_count} words) and did not explain the topic."
         elif content_score >= 80:
-            notes = f"Thorough answer: it closely matched a strong answer ({round(sem_score)}% match) and covered {len(covered_target)} key point(s)."
+            notes = f"Strong answer: {points_line}." if points else "Strong answer: it covered what was asked."
         elif content_score >= 55:
-            notes = f"Good answer ({round(sem_score)}% match to a strong answer) covering the basics ({len(covered_target)} key point(s)); more depth would make it stronger."
+            notes = f"Good answer: {points_line}. More detail would make it stronger." if points else "Good answer that covers the basics. More detail would make it stronger."
         elif content_score < 25:
-            notes = f"Your answer did not address what the question was asking about ({round(sem_score)}% match to a strong answer)."
+            notes = "This answer did not match what the question asks."
         else:
-            notes = "Partial answer: some key points were missing."
-
-        def _concept_rank(c: str) -> Tuple[int, str]:
-            c_low = c.lower()
-            if tags and any(c_low in (t or "").lower() or (t or "").lower() in c_low for t in tags):
-                return (0, c)
-            if " " in c:
-                return (1, c)
-            if c in target_concepts:
-                return (2, c)
-            return (3, c)
-
-        sorted_covered = sorted(covered, key=_concept_rank)
-        sorted_missing = sorted(missing, key=_concept_rank)
+            notes = f"Partial answer: {points_line}." if points else "Partial answer: some key points were missing."
 
         return {
             "status": "completed",
@@ -753,8 +880,10 @@ def analyze_transcript(
             "concept_coverage_score": round(cov_score, 1),
             "relevance_score": round(rel_score, 1),
             "completeness_score": round(comp_score, 1),
-            "covered_concepts": sorted_covered[:15],
-            "missing_concepts": sorted_missing[:8],
+            # A word taken from the question is not a point the candidate made.
+            "covered_concepts": _tidy_concepts(covered if cov_score >= 40 else covered_target, tags, 8),
+            "missing_concepts": _tidy_concepts(missing, tags, 5),
+            "key_points": points,
             "notes": notes,
             "model": nlp_model_label(),
             "error": None,

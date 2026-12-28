@@ -131,7 +131,8 @@ def _analyse_answer(interview_id: str, question_id: str, media_url: str) -> None
     expected_answer, tags = _question_criteria(q)
     with _evaluation_lock:
         try:
-            asr = GoogleSpeechASRService().transcribe(media_url, duration_seconds)
+            asr = GoogleSpeechASRService().transcribe(
+                media_url, duration_seconds, question_text=q.get("question_text") or q.get("question"))
             result = evaluate_question_response(
                 question_id=question_id,
                 question_text=q.get("question_text") or q.get("question") or "",
@@ -310,7 +311,8 @@ def _evaluate_interview_job_unlocked(interview_id: str) -> Dict:
                 asr_provider = asr_info.get("provider")
             elif media_url:
                 try:
-                    asr_res = GoogleSpeechASRService().transcribe(media_url, duration_seconds)
+                    asr_res = GoogleSpeechASRService().transcribe(
+                        media_url, duration_seconds, question_text=q.get("question_text") or q.get("question"))
                     transcript = asr_res.transcript
                     asr_status = asr_res.status
                     asr_provider = asr_res.provider

@@ -71,7 +71,7 @@ _LIKE_VERB_CONTEXT = {
 _LIKE_COMPARISON_CONTEXT = {
     "look", "looks", "looked", "looking", "seem", "seems", "seemed", "sound", "sounds", "sounded",
     "feel", "feels", "felt", "something", "anything", "nothing", "things", "stuff", "more", "just",
-    "exactly", "much", "tools", "languages", "frameworks", "companies", "examples", "areas", "skills",
+    "of", "exactly", "much", "tools", "languages", "frameworks", "companies", "examples", "areas", "skills",
 }
 
 
