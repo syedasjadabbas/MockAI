@@ -128,7 +128,7 @@ DEFAULT_CATEGORIES_DATA = [
                 "difficulty": "Medium",
                 "type": "Conceptual",
                 "tags": ["Evaluation", "Metrics", "Data Science"],
-                "expected_answer": "Prioritize Recall (Sensitivity) to catch as many fraudulent cases as possible (minimizing False Negatives), while monitoring Precision and PR-AUC due to extreme class imbalance in fraud datasets.",
+                "expected_answer": "Prioritize Recall (Sensitivity), so that as many fraudulent cases as possible are caught. High recall means few False Negatives, which are frauds the system misses. Precision should still be monitored, so that not too many honest payments are flagged. Fraud datasets have extreme class imbalance, so PR-AUC is a useful metric to watch.",
                 "status": "active"
             },
             {
@@ -160,7 +160,7 @@ DEFAULT_CATEGORIES_DATA = [
                 "difficulty": "Hard",
                 "type": "Behavioral",
                 "tags": ["Incident Response", "Accountability", "Leadership"],
-                "expected_answer": "STAR framework: Immediate mitigation/rollback, clear and transparent stakeholder communication, blameless post-mortem analysis (5 Whys), root cause identification, and implementation of automated safeguards.",
+                "expected_answer": "Use the STAR framework and first explain the immediate mitigation, such as a rollback. Keep stakeholders informed with clear and transparent communication. Run a blameless post-mortem, for example with the 5 Whys, to identify the root cause. Implement automated safeguards so the problem does not happen again.",
                 "status": "active"
             },
             {
@@ -176,7 +176,7 @@ DEFAULT_CATEGORIES_DATA = [
                 "difficulty": "Easy",
                 "type": "Behavioral",
                 "tags": ["Self-presentation", "Motivation", "Career Goals"],
-                "expected_answer": "A short present-past-future structure: current role or studies, the most relevant experience and skills with one concrete example, and a genuine reason for wanting this role and organisation that links back to those skills.",
+                "expected_answer": "Start with your current role or studies. Then describe your most relevant experience and skills, with one concrete example. Finish with a genuine reason for wanting this role and organisation. Link that reason back to your skills.",
                 "status": "active"
             },
             {
@@ -192,7 +192,7 @@ DEFAULT_CATEGORIES_DATA = [
                 "difficulty": "Medium",
                 "type": "Behavioral",
                 "tags": ["Accountability", "Learning", "Reflection"],
-                "expected_answer": "STAR method: describes the situation and the mistake clearly, takes ownership without blaming others, explains the actions taken to fix it and limit the damage, and states the lesson learned and how it has been applied since.",
+                "expected_answer": "Use the STAR method and describe the situation and the mistake clearly. Take ownership of the mistake without blaming others. Explain what you did to fix it and limit the damage. State the lesson you learned and how you have applied it since.",
                 "status": "active"
             },
             {
@@ -216,7 +216,7 @@ DEFAULT_CATEGORIES_DATA = [
                 "difficulty": "Easy",
                 "type": "Situational",
                 "tags": ["Problem Solving", "Initiative", "Resourcefulness"],
-                "expected_answer": "Clarify the goal of the task, break it into parts, use documentation and other resources, ask knowledgeable colleagues, make reasonable progress while noting assumptions, and update the manager as soon as possible, flagging any risk to the deadline early.",
+                "expected_answer": "Clarify the goal of the task and break it into parts. Use documentation and other resources, and ask knowledgeable colleagues. Make reasonable progress and note your assumptions. Update the manager as soon as possible and flag any risk to the deadline early.",
                 "status": "active"
             },
             {
@@ -224,7 +224,7 @@ DEFAULT_CATEGORIES_DATA = [
                 "difficulty": "Medium",
                 "type": "Situational",
                 "tags": ["Customer Focus", "Empathy", "Composure"],
-                "expected_answer": "Stay calm, listen fully without interrupting, acknowledge the customer's frustration and apologise for their experience, avoid blaming colleagues, clarify the facts, offer a solution or clear next steps with a timeline, and follow up afterwards.",
+                "expected_answer": "Stay calm, listen fully without interrupting, and acknowledge and apologise for the customer's bad experience. Avoid blaming colleagues, and ask questions to clarify the facts. Offer a solution or clear next steps with a timeline, and follow up with the customer afterwards.",
                 "status": "active"
             },
             {
@@ -240,7 +240,7 @@ DEFAULT_CATEGORIES_DATA = [
                 "difficulty": "Medium",
                 "type": "Situational",
                 "tags": ["Prioritization", "Time Management", "Stakeholder Communication"],
-                "expected_answer": "Assess the impact and urgency of each task, tell both managers about the clash straight away, ask them to agree the priority or negotiate a new deadline, propose a clear plan, then deliver and keep both informed of progress.",
+                "expected_answer": "Assess the impact and urgency of each task. Tell both managers about the clash straight away. Ask them to agree the priority or negotiate a new deadline. Propose a clear plan, then deliver and keep both informed of progress.",
                 "status": "active"
             }
         ]
@@ -307,7 +307,7 @@ DEFAULT_CATEGORIES_DATA = [
                 "difficulty": "Hard",
                 "type": "Situational",
                 "tags": ["Patient Communication", "SPIKES Protocol", "Empathy", "Palliative Care"],
-                "expected_answer": "SPIKES framework: Setting (private, uninterrupted), Perception (ask what they understand), Invitation (confirm how much detail they want), Knowledge (warn beforehand, deliver clearly without medical jargon), Empathy (acknowledge emotional reactions with warmth), and Strategy/Summary (outline concrete next steps and care plan).",
+                "expected_answer": "Follow the SPIKES framework, starting with a private, uninterrupted Setting. For Perception and Invitation, ask what the patient already understands and how much detail they want. For Knowledge, warn them that bad news is coming, then say it clearly without medical jargon. Show Empathy by acknowledging their emotional reactions with warmth. Finish with Strategy and Summary, outlining the concrete next steps and care plan.",
                 "status": "active"
             },
             {
@@ -491,7 +491,7 @@ DEFAULT_CATEGORIES_DATA = [
                 "difficulty": "Hard",
                 "type": "Technical",
                 "tags": ["M&A", "Corporate Law", "Due Diligence", "Antitrust", "Regulatory"],
-                "expected_answer": "Review material contracts (change of control clauses, indemnities), antitrust/competition clearances, intellectual property ownership and licensing, employment liabilities and collective bargaining agreements, litigation exposure, regulatory compliance (FCPA, GDPR/data privacy), and tax structure optimization.",
+                "expected_answer": "Review material contracts, including change of control clauses and indemnities. Check which antitrust or competition clearances are needed. Confirm intellectual property ownership and licensing. Review employment liabilities, collective bargaining agreements and litigation exposure. Assess regulatory compliance, such as FCPA and GDPR data privacy, and the tax structure.",
                 "status": "active"
             },
             {
@@ -763,7 +763,7 @@ DEFAULT_CATEGORIES_DATA = [
                 "difficulty": "Medium",
                 "type": "Technical",
                 "tags": ["MEDDIC", "B2B Sales", "Discovery", "Pipeline Qualification"],
-                "expected_answer": "Apply MEDDIC framework: Metrics (quantifiable business impact the client seeks), Economic Buyer (identifying who controls the budget), Decision Criteria (technical, commercial, and legal evaluation factors), Decision Process (timeline and internal governance steps), Identify Pain (critical operational bottleneck costing them money), and Champion (internal advocate with access and influence).",
+                "expected_answer": "Apply the MEDDIC framework and start with Metrics, the quantifiable business impact the client seeks. Identify the Economic Buyer, the person who controls the budget. Learn the Decision Criteria and the Decision Process, including the technical, commercial and legal factors, the timeline and the internal steps. Identify the Pain, the critical problem that is costing them money. Find a Champion, an internal advocate with access and influence.",
                 "status": "active"
             },
             {
@@ -893,7 +893,7 @@ EASY_QUESTIONS = {
     "Human Resources & Talent Management": [
         _easy("What are the main responsibilities of an HR department?", "Conceptual",
               ["Recruitment", "Onboarding", "Payroll", "Employee Relations", "Training"],
-              "HR hires new staff, welcomes and trains them, manages pay and benefits, keeps employee records, handles complaints and relations between staff, and makes sure the company follows employment laws."),
+              "HR hires new staff, welcomes them and trains them. It manages pay and benefits and keeps employee records. It handles complaints and relations between staff. It also makes sure the company follows employment laws."),
         _easy("How do you make a new employee feel welcome on their first day?", "Conceptual",
               ["Onboarding", "Orientation", "Welcome", "Buddy"],
               "Prepare their desk, equipment and accounts before they arrive, greet them, introduce them to the team and give them a short orientation of the office and policies. Assigning a buddy and checking in at the end of the day helps them settle in."),
@@ -926,13 +926,13 @@ EASY_QUESTIONS = {
     "Marketing & Brand Management": [
         _easy("What are the 4 Ps of marketing?", "Conceptual",
               ["Product", "Price", "Place", "Promotion", "Marketing Mix"],
-              "The 4 Ps are Product (what you sell), Price (what customers pay), Place (where and how it is sold) and Promotion (how customers hear about it, such as advertising and social media)."),
+              "The first two Ps are Product, which is what you sell, and Price, which is what customers pay. Place is where and how it is sold. Promotion is how customers hear about it, such as advertising and social media."),
         _easy("What is a target audience, and why is it important?", "Conceptual",
               ["Target Audience", "Customers", "Segmentation", "Messaging"],
               "A target audience is the specific group of people most likely to buy a product, described by age, interests, location or needs. Knowing it helps a company choose the right message, channels and budget instead of trying to reach everyone."),
         _easy("How can social media help a business grow?", "Technical",
               ["Social Media", "Engagement", "Brand Awareness", "Content"],
-              "Social media lets a business reach many people at low cost, build brand awareness, share useful content, talk directly with customers and answer their questions, and run targeted ads that bring visitors and sales."),
+              "Social media lets a business reach many people at low cost and build brand awareness. The business can share useful content, talk directly with customers and answer their questions. Targeted ads can bring visitors and sales."),
     ],
     "Civil & Structural Engineering": [
         _easy("What is the difference between a dead load and a live load?", "Conceptual",
@@ -948,10 +948,10 @@ EASY_QUESTIONS = {
     "Business Analysis & Strategy": [
         _easy("What does a business analyst do?", "Conceptual",
               ["Business Analyst", "Requirements", "Stakeholders", "Solutions"],
-              "A business analyst talks to stakeholders to understand their problems and needs, writes them down as clear requirements, and works with the development team to make sure the solution meets those needs."),
+              "A business analyst talks to stakeholders to understand their problems and needs. They write those needs down as clear requirements. They work with the development team to make sure the solution meets those needs."),
         _easy("What is a SWOT analysis?", "Technical",
               ["SWOT", "Strengths", "Weaknesses", "Opportunities", "Threats"],
-              "SWOT is a simple planning tool that lists a company's internal Strengths and Weaknesses and its external Opportunities and Threats, to help decide on a strategy."),
+              "SWOT is a simple planning tool that helps a company decide on a strategy. Strengths and weaknesses are internal, meaning what the company does well or badly. Opportunities and threats are external, meaning chances and dangers from outside the company."),
         _easy("What is the difference between a functional and a non-functional requirement?", "Conceptual",
               ["Functional Requirement", "Non-functional Requirement", "Performance", "Usability"],
               "A functional requirement says what the system must do, such as letting a user log in. A non-functional requirement says how well it must do it, such as speed, security or ease of use."),
@@ -959,10 +959,10 @@ EASY_QUESTIONS = {
     "Sales Leadership & Client Acquisition": [
         _easy("How do you prepare before meeting a new client?", "Conceptual",
               ["Preparation", "Research", "Client Needs", "Questions"],
-              "Research the client's company and needs, understand how our product can help them, prepare a few questions and a short pitch, and set a clear goal for the meeting."),
+              "Research the client's company and needs, and understand how our product can help them. Prepare a few questions to ask and a short pitch. Set a clear goal for what the meeting should achieve."),
         _easy("What makes a good salesperson?", "Conceptual",
               ["Listening", "Communication", "Product Knowledge", "Persistence"],
-              "A good salesperson listens more than they talk, understands the customer's needs, knows the product well, communicates clearly and honestly, stays positive after rejection and follows up on time."),
+              "A good salesperson listens more than they talk and understands the customer's needs. They know the product well. They communicate clearly and honestly. They stay positive after rejection and follow up on time."),
         _easy("How would you follow up with a customer after a sale?", "Technical",
               ["Follow-up", "Customer Satisfaction", "Relationship", "Repeat Business"],
               "Thank the customer, check that the product was delivered and is working well, answer any questions and keep in touch from time to time. This builds a relationship, brings repeat sales and referrals."),
@@ -973,7 +973,7 @@ EASY_QUESTIONS = {
               "Show that you researched the company: mention what it does, its values or a product you like, and connect them to your own skills and goals, explaining how you can contribute."),
         _easy("What would you do if you made a mistake at work?", "Situational",
               ["Accountability", "Honesty", "Problem Solving", "Learning"],
-              "Admit the mistake honestly and early, tell the manager, fix it or reduce its effect as soon as possible, and learn from it so it does not happen again."),
+              "Admit the mistake honestly and early, and tell the manager. Fix it or reduce its effect as soon as possible. Learn from it so that it does not happen again."),
         _easy("What would you do if a teammate was not doing their share of the work?", "Situational",
               ["Teamwork", "Communication", "Conflict", "Support"],
               "First talk to the teammate privately and politely to understand the reason and offer help. Agree clearly on who does what and by when. If the problem continues, inform the team lead so the work is not delayed."),
