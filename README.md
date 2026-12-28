@@ -297,6 +297,7 @@ MockAI/
 │       ├── candidate/      Candidate portal
 │       ├── pages/          Admin panel
 │       └── components/     Shared admin components
+├── deploy/aws/             Server files for AWS
 ├── docs/                   Specifications, validation plan and images
 └── poster/                 Project poster and standee
 ```
@@ -304,6 +305,7 @@ MockAI/
 ## Documentation
 
 - [System architecture and evaluation specification](docs/SYSTEM_ARCHITECTURE_AND_EVALUATION_SPEC.md)
+- [Deployment guide for Vercel and AWS](docs/DEPLOYMENT.md)
 - [Evaluation limits and validation plan](docs/EVALUATION_VALIDATION_PLAN.md)
 - [Project poster (PDF)](poster/MockAI_poster_A4_LIGHT.pdf)
 

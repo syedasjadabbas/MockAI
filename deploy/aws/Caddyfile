@@ -1,0 +1,13 @@
+# Caddy gets and renews the HTTPS certificate for API_DOMAIN by itself.
+{$API_DOMAIN} {
+	encode zstd gzip
+
+	# Only used inside the server.
+	handle /internal/* {
+		respond 404
+	}
+
+	handle {
+		reverse_proxy backend:8000
+	}
+}

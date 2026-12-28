@@ -57,3 +57,6 @@ scratch/
 
 # Local MongoDB backups / data for MONGO_TARGET=local
 local-db/
+
+# Google key files on the AWS server
+deploy/aws/secrets/

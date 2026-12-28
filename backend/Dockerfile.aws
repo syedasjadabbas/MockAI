@@ -1,0 +1,52 @@
+# MockAI backend with the full "report" AI profile (DistilBERT, BERT-CoLA,
+# DeepFace, MediaPipe) for an AWS EC2 server. See docs/DEPLOYMENT.md.
+# The lighter image for small servers is ./Dockerfile.
+FROM python:3.11-slim-bookworm
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    AI_PROFILE=report \
+    HF_HOME=/opt/models/huggingface \
+    DEEPFACE_HOME=/opt/models/deepface \
+    MPLCONFIGDIR=/tmp/matplotlib \
+    TF_CPP_MIN_LOG_LEVEL=2 \
+    MEDIA_STORAGE_DIR=/app/media \
+    UPLOAD_DIR=/app/uploads
+
+WORKDIR /app
+
+# ffmpeg: audio and video conversion. libgl1, libglib2.0-0: OpenCV.
+# libegl1, libgles2: MediaPipe. curl: health check.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        ffmpeg libgl1 libglib2.0-0 libegl1 libgles2 curl \
+    && rm -rf /var/lib/apt/lists/*
+
+# CPU-only PyTorch first; the default build adds several GB of GPU files.
+RUN pip install --no-cache-dir torch==2.14.1 --index-url https://download.pytorch.org/whl/cpu
+
+COPY requirements.txt requirements-report.txt ./
+RUN pip install --no-cache-dir -r requirements-report.txt \
+    && pip install --no-cache-dir --no-deps mediapipe==1.1.1
+
+# Download every model into the image. The build fails if one cannot load, so
+# the server never starts with a lighter model by accident.
+COPY prefetch_models.py ./
+COPY services ./services
+RUN python prefetch_models.py
+
+COPY . .
+
+RUN useradd --create-home mockai \
+    && mkdir -p /app/media /app/uploads \
+    && chown -R mockai:mockai /app/media /app/uploads /opt/models
+USER mockai
+
+EXPOSE 8000
+
+HEALTHCHECK --interval=30s --timeout=10s --start-period=180s --retries=3 \
+    CMD curl -fsS http://127.0.0.1:8000/health || exit 1
+
+# One worker: login limits and evaluation jobs live in process memory.
+# Proxy headers: login limits need the visitor's address, not Caddy's. Trusting
+# all proxies is safe only because port 8000 is not published to the internet.
+CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "*"]

@@ -1,0 +1,41 @@
+# MockAI backend on one AWS EC2 server. See docs/DEPLOYMENT.md.
+name: mockai
+
+services:
+  backend:
+    build:
+      context: ../../backend
+      dockerfile: Dockerfile.aws
+    image: mockai-backend
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      MONGO_TARGET: atlas
+      AI_PROFILE: report
+    volumes:
+      - media:/app/media
+      - uploads:/app/uploads
+      - ./secrets:/run/mockai-secrets:ro
+    expose:
+      - "8000"
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - backend
+    environment:
+      API_DOMAIN: ${API_DOMAIN:?Set API_DOMAIN in deploy/aws/.env}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  media:
+  uploads:
+  caddy_data:
+  caddy_config:
