@@ -164,6 +164,10 @@ def logs():
         f(line) if callable(f) else f.filter(line)
     expect("a@b.co" not in line.getMessage() and "/admin/users" in line.getMessage(), "Search words stay out of the request log")
     expect(mail.masked("someone@example.com") == "so***@example.com", "E-mails in the server log are masked")
+    from utils.admin_bootstrap import STANDARD_ADMINS, ensure_default_admins
+    lines = []
+    ensure_default_admins(log=lines.append)
+    expect(lines and not any(a["email"].lower() in line for a in STANDARD_ADMINS for line in lines), "Admin e-mails are masked at start-up")
 
 
 def passwords():
@@ -293,7 +297,7 @@ def error_texts():
 
 
 def retention():
-    old, new = datetime.utcnow() - timedelta(days=31), datetime.utcnow() - timedelta(days=29)
+    old, new = datetime.utcnow() - timedelta(days=8), datetime.utcnow() - timedelta(days=6)
     def add(**k):
         return interviews_collection.insert_one({"user_id": "x", "role": "acc-test", "score": 70, "responses": [
             {"question_id": "q", "media_url": "interviews/x/q/response.webm"}], **k}).inserted_id
@@ -309,10 +313,12 @@ def retention():
             return interviews_collection.find({"$and": [query, {"role": "acc-test"}]})
     media_retention.interviews_collection = OnlyThisTest()
     try:
-        media_retention.purge_expired_recordings(30)
+        os.environ["MEDIA_RETENTION_DAYS"] = "7"  # as on the live server
+        media_retention.purge_expired_recordings()
     finally:
         media_retention.interviews_collection = interviews_collection
-    expect(not kept(expired) and interviews_collection.find_one({"_id": expired})["score"] == 70, "Recordings older than 30 days go, scores stay")
+        del os.environ["MEDIA_RETENTION_DAYS"]
+    expect(not kept(expired) and interviews_collection.find_one({"_id": expired})["score"] == 70, "Recordings older than 7 days go, scores stay")
     expect(not kept(left), "Recordings of an abandoned interview go too")
     expect(kept(recent) and kept(busy), "Newer recordings, and ones being scored, stay")
 

@@ -16,6 +16,7 @@ from datetime import datetime
 
 from database import IS_TEST_RUN, admins_collection
 from utils.auth import hash_password
+from utils.email import masked
 
 STANDARD_ADMINS = [
     {"name": "System Admin", "email": "admin@mockai.com"},
@@ -43,10 +44,10 @@ def ensure_default_admins(log=print) -> int:
         if existing:
             if existing.get("role") != "admin":
                 admins_collection.update_one({"_id": existing["_id"]}, {"$set": {"role": "admin"}})
-            log(f"Startup check: Standard admin '{email}' verified.")
+            log(f"Startup check: Standard admin '{masked(email)}' verified.")
             continue
         if not password:
-            log(f"Startup check: admin '{email}' is missing; set ADMIN_BOOTSTRAP_PASSWORD to create it.")
+            log(f"Startup check: admin '{masked(email)}' is missing; set ADMIN_BOOTSTRAP_PASSWORD to create it.")
             continue
         admins_collection.insert_one({
             "name": adm["name"],
@@ -56,5 +57,5 @@ def ensure_default_admins(log=print) -> int:
             "created_at": datetime.utcnow(),
         })
         created += 1
-        log(f"Startup check: Created admin account '{email}'.")
+        log(f"Startup check: Created admin account '{masked(email)}'.")
     return created

@@ -757,7 +757,7 @@ const EvaluationResults = () => {
                   <section aria-label="Your recordings" className="text-xs leading-relaxed space-y-2" style={{ color: 'var(--c-text-muted)' }}>
                     <p className="font-semibold" style={{ color: 'var(--c-text)' }}>Your recordings</p>
                     {interview?.hasRecordings
-                      ? <p>Stored encrypted and used only for this assessment{interview?.recordingConsent?.research_use ? ' and to improve MockAI, as you allowed' : ''}. Deleting them keeps your scores and feedback.</p>
+                      ? <p>Stored encrypted and used only for this assessment{interview?.recordingConsent?.research_use ? ' and to improve MockAI, as you allowed' : ''}. They are deleted automatically 7 days after the interview. Your scores and feedback stay.</p>
                       : <p>Deleted. Your scores, transcripts and feedback are kept.</p>}
                     {interview?.hasRecordings && (
                       confirmDeleteRec ? (

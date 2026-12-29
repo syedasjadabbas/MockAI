@@ -108,7 +108,7 @@ const PRIVACY = {
     { icon: Server, title: 'Private AI', text: 'Runs on our server — no outside AI.' },
     { icon: Camera, title: 'Your choice', text: 'Camera & mic are always optional.' },
     { icon: Lock, title: 'Never sold', text: 'No ads, no tracking, no data sales.' },
-    { icon: Trash2, title: 'Easy delete', text: 'Remove recordings from results anytime.' },
+    { icon: Trash2, title: 'Easy delete', text: 'Remove recordings anytime. They auto-delete after 7 days.' },
   ],
   sections: [
     {
@@ -165,7 +165,7 @@ const PRIVACY = {
       heading: 'Keeping & deleting your data',
       preview: 'Delete recordings anytime or ask us to remove your whole account.',
       list: [
-        'Delete interview recordings from your Results page once scoring finishes (your scores, transcript, and feedback stay). Recordings may also auto-delete after a set period.',
+        'Delete interview recordings from your Results page once scoring finishes (your scores, transcript, and feedback stay). Recordings are also deleted automatically 7 days after the interview.',
         'View your history, edit your profile, or change your password anytime.',
         'Email us anytime to permanently delete your account and all data.',
       ],
