@@ -1,6 +1,13 @@
 # MockAI backend on one AWS EC2 server. See docs/DEPLOYMENT.md.
 name: mockai
 
+# Server logs: at most 50 MB per service, the oldest are deleted.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "5"
+
 services:
   backend:
     build:
@@ -8,6 +15,7 @@ services:
       dockerfile: Dockerfile.aws
     image: mockai-backend
     restart: unless-stopped
+    logging: *logging
     env_file: .env
     security_opt:
       - no-new-privileges:true
@@ -27,6 +35,7 @@ services:
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped
+    logging: *logging
     depends_on:
       - backend
     environment:

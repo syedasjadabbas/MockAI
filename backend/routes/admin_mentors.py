@@ -37,7 +37,7 @@ def _admin_email(token_payload: dict) -> str:
 
 
 def _log(action: str, token_payload: dict, target: str):
-    from routes.admin import log_action
+    from utils.admin_log import log_action
     log_action(action, _admin_email(token_payload), target)
 
 

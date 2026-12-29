@@ -4,8 +4,9 @@ from dotenv import load_dotenv
 # Read backend/.env (AI_PROFILE etc.) and switch Hugging Face to offline mode
 # when the profile's models are cached - both before any model library loads.
 load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env"))
-from utils.startup_checks import is_production, refuse_unsafe_production  # noqa: E402
+from utils.startup_checks import hide_query_strings, is_production, refuse_unsafe_production  # noqa: E402
 refuse_unsafe_production()
+hide_query_strings()
 from services.hf_cache import prefer_offline_hub  # noqa: E402
 prefer_offline_hub()
 

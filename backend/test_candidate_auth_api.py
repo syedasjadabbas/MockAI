@@ -15,9 +15,9 @@ import time
 os.environ["TESTING"] = "1"
 
 from fastapi.testclient import TestClient
-from jose import jwt
+from utils.auth import CANDIDATE, sign_token
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from main import app
 from database import users_collection, otps_collection
 from utils.auth import SECRET_KEY, ALGORITHM, hash_password
@@ -139,7 +139,7 @@ def test_candidate_auth():
     bad_token = client.get("/candidate/me", headers={"Authorization": "Bearer not-a-real-jwt"})
     expect(bad_token.status_code == 401, "GET /candidate/me with a garbage token returns 401")
 
-    expired_jwt = jwt.encode({"user_id": str(user_doc["_id"]), "role": "user", "exp": int(time.time()) - 100}, SECRET_KEY, algorithm=ALGORITHM)
+    expired_jwt = sign_token(CANDIDATE, {"user_id": str(user_doc["_id"]), "role": "user"}, timedelta(seconds=-100))
     exp_resp = client.get("/candidate/me", headers={"Authorization": f"Bearer {expired_jwt}"})
     expect(exp_resp.status_code == 401, "GET /candidate/me with an expired token returns 401")
 

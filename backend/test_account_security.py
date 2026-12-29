@@ -5,6 +5,9 @@ Each check repeats an attack that must fail. Test database only.
 
 Run with: ../.venv311/Scripts/python.exe test_account_security.py [part ...]
 """
+import contextlib
+import io
+import logging
 import os
 import socket
 import ssl
@@ -20,16 +23,17 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 
 import bcrypt
+import jwt
 from bson import ObjectId
 from fastapi import HTTPException
 
 import services.evaluation_worker as worker
 from database import (admin_logs_collection, admins_collection, interviews_collection, otps_collection,
-                      revoked_tokens_collection, users_collection)
+                      revoked_tokens_collection, unknown_logins_collection, users_collection)
 from services import media_retention
 from services.safe_errors import SCORING_FAILED, clean_stored_errors
 from utils import email as mail
-from utils.auth import hash_password, verify_password
+from utils.auth import ADMIN, CANDIDATE, PASSWORD_RESET, hash_password, sign_token, verify_password
 
 BACKEND = os.path.dirname(os.path.abspath(__file__))
 
@@ -68,7 +72,11 @@ def sessions():
         expect(client.post(f"/{role}/logout", headers=first).status_code == 200, f"{role}: sign out works")
         expect(client.get(f"/{role}/me", headers=first).status_code == 401, f"{role}: a copied token fails after sign out")
         expect(client.get(f"/{role}/me", headers=second).status_code == 200, f"{role}: another device stays signed in")
-        raw = first["Authorization"][7:]
+        # The last character of a signature has unused bits: another spelling of the same token
+        raw, letters = first["Authorization"][7:], "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+        spellings = [raw[:-1] + c for c in letters] + [raw + "="]
+        codes = {client.get(f"/{role}/me", headers={"Authorization": f"Bearer {t}"}).status_code for t in spellings}
+        expect(codes == {401}, f"{role}: no other spelling of the token works after sign out")
         expect(revoked_tokens_collection.find_one({"_id": raw}) is None, f"{role}: the token itself is not stored")
         expect(client.post(f"/{role}/logout").status_code == 401, f"{role}: sign out needs a session")
 
@@ -86,6 +94,76 @@ def login_lock():
             login(email, "wrong-pass-1", role)
         expect(login(email, "Original-Pass-1", role).status_code == 200, f"{role}: the right password on the fifth try works")
         expect(login(email, "wrong-pass-1", role).status_code == 401, f"{role}: a good login clears the count")
+
+
+def account_hints():
+    """A real and an unknown e-mail must behave the same at login."""
+    for role, collection, who in (("candidate", users_collection, "user"), ("admin", admins_collection, "admin")):
+        _, real = make(collection, who, f"acc-hint-{who}")
+        ghost = f"acc-hint-ghost-{who}.{stamp}@example.com"
+        seen = {}
+        for email in (real, ghost):
+            replies = [login(email, "wrong-pass-1", role) for _ in range(7)]
+            seen[email] = [(r.status_code, r.json()["detail"]) for r in replies]
+        expect(seen[real] == seen[ghost] and [c for c, _ in seen[real]] == [401] * 4 + [423] * 3,
+               f"{role}: an unknown e-mail locks exactly like a real account")
+        expect(not unknown_logins_collection.find_one({"$expr": {"$regexMatch": {"input": {"$toString": "$_id"}, "regex": "@"}}}),
+               f"{role}: unknown e-mails are only kept as hashes")
+
+
+def token_kinds():
+    user_id, email = make(users_collection, "user", "acc-kind")
+    admin_id, _ = make(admins_collection, "admin", "acc-kind-admin")
+    hour = timedelta(hours=1)
+    ids = {CANDIDATE: (user_id, "user"), ADMIN: (admin_id, "admin"), PASSWORD_RESET: (user_id, "user")}
+    works = set()
+    for kind in ids:
+        for subject, role in ids.values():
+            token = sign_token(kind, {"user_id": str(subject), "role": role, "email": email}, hour)
+            for path in ("/candidate/me", "/admin/me"):
+                if client.get(path, headers={"Authorization": f"Bearer {token}"}).status_code == 200:
+                    works.add((kind, role, path))
+            if kind != PASSWORD_RESET:
+                r = client.post("/candidate/forgot-password/reset", json={"email": email, "reset_token": token,
+                                "new_password": "Stolen-Pass-11", "confirm_password": "Stolen-Pass-11"})
+                expect(r.status_code == 400 and "Invalid or expired" in r.json()["detail"], f"A {kind} token ({role}) cannot reset a password")
+    expect(works == {(CANDIDATE, "user", "/candidate/me"), (ADMIN, "admin", "/admin/me")}, "Each kind of token opens only its own door")
+    claims = {"user_id": str(admin_id), "role": "admin", "aud": ADMIN, "iat": 1, "jti": "x", "exp": 4102444800}
+    for key, algorithm in ((os.environ.get("SECRET_KEY") or "k" * 40, "HS256"), (None, "none")):
+        forged = jwt.encode(claims, key, algorithm=algorithm)
+        expect(client.get("/admin/me", headers={"Authorization": f"Bearer {forged}"}).status_code == 401, f"A token signed the wrong way ({algorithm}) is refused")
+
+
+def logs():
+    user_id, user_email = make(users_collection, "user", "acc-log-user")
+    admin_id, email = make(admins_collection, "admin", "acc-log")
+    entries = lambda action, who=email: admin_logs_collection.count_documents({"action": action, "admin_email": who})
+    login(email, "wrong-pass-1", "admin")
+    expect(entries("LOGIN_FAILED") == 1, "A failed admin login is recorded")
+    typed = f"Typed-Secret-{stamp}"
+    login(typed, "wrong-pass-1", "admin")
+    expect(admin_logs_collection.find_one({"$or": [{"admin_email": {"$regex": typed, "$options": "i"}}, {"target": {"$regex": typed, "$options": "i"}}]}) is None,
+           "Text typed in the e-mail field is not recorded")
+    interview = str(interviews_collection.insert_one({"user_id": str(user_id), "role": "acc-test", "status": "Completed", "created_at": datetime.utcnow()}).inserted_id)
+    for _ in range(3):
+        client.get(f"/admin/interviews/{interview}", headers=bearer(admin_id, "admin"))
+        client.get("/admin/users", headers=bearer(admin_id, "admin"))
+    expect(entries("VIEW_INTERVIEW") == 1 and entries("VIEW_USERS") == 1, "An admin looking at candidates is recorded, repeats once an hour")
+    client.delete(f"/admin/users/{user_id}", headers=bearer(admin_id, "admin"))
+    expect(entries("DELETE_USER") == 1 and admin_logs_collection.find_one({"target": {"$regex": user_email}}) is None, "A deleted candidate's e-mail does not stay in the log")
+    _, locked = make(users_collection, "user", "acc-log-lock")
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        for _ in range(5):
+            login(locked, "wrong-pass-1")
+    expect("[SECURITY] Wrong password" in out.getvalue() and locked not in out.getvalue(), "Failed candidate logins are logged without the e-mail")
+    expect(admin_logs_collection.find_one({"action": "CANDIDATE_LOCKED", "created_at": {"$gt": datetime.utcnow() - timedelta(minutes=1)}}), "A locked candidate shows in the admin log")
+    expect(any(i.get("expireAfterSeconds") == 365 * 24 * 3600 for i in admin_logs_collection.index_information().values()), "Admin log entries expire after a year")
+    line = logging.LogRecord("uvicorn.access", 20, "", 0, '%s - "%s %s HTTP/%s" %d', ("1.2.3.4:5", "GET", "/admin/users?search=a@b.co", "1.1", 200), None)
+    for f in logging.getLogger("uvicorn.access").filters:
+        f(line) if callable(f) else f.filter(line)
+    expect("a@b.co" not in line.getMessage() and "/admin/users" in line.getMessage(), "Search words stay out of the request log")
+    expect(mail.masked("someone@example.com") == "so***@example.com", "E-mails in the server log are masked")
 
 
 def passwords():
@@ -154,13 +232,16 @@ def admin_codes():
 
 def production_settings():
     def start(**settings):
-        env = {**os.environ, "ENVIRONMENT": "production", "TESTING": "", "SECRET_KEY": "k" * 40, **settings}
+        env = {**os.environ, "ENVIRONMENT": "production", "TESTING": "", "SECRET_KEY": "k" * 40,
+               "MEDIA_ENCRYPTION_KEY": "m" * 40, "INTERNAL_SERVICE_KEY": "i" * 40, **settings}
         return subprocess.run([sys.executable, "-c", "from utils.startup_checks import refuse_unsafe_production as r; r()"],
                               cwd=BACKEND, env=env, capture_output=True, text=True)
     expect(start().returncode == 0, "Normal production settings start")
     expect("TESTING" in start(TESTING="1").stderr, "Production refuses to start in test mode")
     expect("SECRET_KEY" in start(SECRET_KEY="").stderr and "SECRET_KEY" in start(SECRET_KEY="short").stderr,
            "Production refuses to start without a strong SECRET_KEY")
+    expect("all differ" in start(MEDIA_ENCRYPTION_KEY="k" * 40).stderr and "all be set" in start(INTERNAL_SERVICE_KEY="").stderr,
+           "Production refuses to start when one key does several jobs")
     source = open(os.path.join(BACKEND, "main.py"), encoding="utf-8").read()
     expect(source.index("\nrefuse_unsafe_production()") < source.index("from routes."), "The app runs this check before anything else")
     os.environ["ENVIRONMENT"] = "production"
@@ -311,11 +392,13 @@ def clean_up():
     base.clean_up()
     interviews_collection.delete_many({"role": "acc-test"})
     admin_logs_collection.delete_many({"admin_email": {"$regex": f"{stamp}@example"}})
+    admin_logs_collection.delete_many({"action": {"$in": ["LOGIN_FAILED", "CANDIDATE_LOCKED"]}, "admin_email": {"$in": ["Unknown email", "System"]}})
+    unknown_logins_collection.delete_many({})
 
 
 if __name__ == "__main__":
     try:
-        for part in (sign_up, sessions, login_lock, passwords, admin_codes, production_settings, error_texts, retention, mail_encryption):
+        for part in (sign_up, sessions, login_lock, account_hints, token_kinds, logs, passwords, admin_codes, production_settings, error_texts, retention, mail_encryption):
             if sys.argv[1:] and part.__name__ not in sys.argv[1:]:
                 continue
             print(f"\n--- {part.__name__} ---")

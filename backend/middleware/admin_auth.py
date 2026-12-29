@@ -1,6 +1,6 @@
 from fastapi import HTTPException, status, Depends
 from fastapi.security import OAuth2PasswordBearer
-from utils.auth import token_is_outdated, verify_token
+from utils.auth import ADMIN, token_is_outdated, verify_token
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/admin/login")
 
@@ -19,7 +19,7 @@ def verify_admin(token: str = Depends(oauth2_scheme)):
         raise credentials_exception
         
     # Decode token using verify_token (this handles invalid/expired tokens with a 401)
-    payload = verify_token(token)
+    payload = verify_token(token, ADMIN)
     
     # Check role must be "admin" & If invalid, return HTTPException 401
     if payload.get("role") != "admin":

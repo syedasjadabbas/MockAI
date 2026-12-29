@@ -60,3 +60,6 @@ local-db/
 
 # Google key files on the AWS server
 deploy/aws/secrets/
+
+# Profile pictures uploaded by admins
+backend/uploads/

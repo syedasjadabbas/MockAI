@@ -53,7 +53,7 @@ const Logs = () => {
   }, []);
 
   const getLogType = (action) => {
-    if (action === 'LOGIN') return 'Access';
+    if (/^(LOGIN|VIEW)|LOCKED$/.test(action)) return 'Access';
     if (action === 'DELETE_USER' || action === 'DELETE_INTERVIEW') return 'Delete';
     if (action === 'UPDATE') return 'Update';
     if (action === 'CREATE_USER') return 'Create';
@@ -140,6 +140,9 @@ const Logs = () => {
             >
               <option value="All" className="bg-[var(--bg-panel-solid)]">All Actions</option>
               <option value="LOGIN" className="bg-[var(--bg-panel-solid)]">LOGIN</option>
+              <option value="LOGIN_FAILED" className="bg-[var(--bg-panel-solid)]">LOGIN_FAILED</option>
+              <option value="VIEW_USERS" className="bg-[var(--bg-panel-solid)]">VIEW_USERS</option>
+              <option value="VIEW_INTERVIEW" className="bg-[var(--bg-panel-solid)]">VIEW_INTERVIEW</option>
               <option value="CREATE_USER" className="bg-[var(--bg-panel-solid)]">CREATE_USER</option>
               <option value="DELETE_USER" className="bg-[var(--bg-panel-solid)]">DELETE_USER</option>
               <option value="DELETE_INTERVIEW" className="bg-[var(--bg-panel-solid)]">DELETE_INTERVIEW</option>

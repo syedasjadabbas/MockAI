@@ -15,6 +15,7 @@ State lives on the account document itself (users or admins collection):
   failed_login_attempts: int
   locked_until: datetime | None
 """
+import hashlib
 import os
 from datetime import datetime, timedelta
 
@@ -70,6 +71,17 @@ def count_login_attempt(collection, account: dict) -> dict:
         ensure_not_locked(collection.find_one({"_id": account["_id"]}) or {})
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password")
     return counted
+
+
+def count_unknown_email(area: str, email: str) -> dict:
+    """Counts and locks an unknown e-mail exactly like a real account, so the
+    lock does not reveal which e-mails are registered. Only a hash is kept,
+    for a day. Raises HTTP 423 when locked."""
+    from database import unknown_logins_collection
+    _id = hashlib.sha256(f"{area}:{email}".encode("utf-8")).hexdigest()
+    unknown_logins_collection.update_one(
+        {"_id": _id}, {"$set": {"expires_at": datetime.utcnow() + timedelta(days=1)}}, upsert=True)
+    return count_login_attempt(unknown_logins_collection, {"_id": _id})
 
 
 def clear_failed_attempts(collection, account: dict) -> None:

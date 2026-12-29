@@ -30,15 +30,16 @@ from html import escape
 
 from bson import ObjectId
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from jose import JWTError, jwt
+import jwt
 from pydantic import BaseModel, Field
 
 from database import users_collection, admins_collection, otps_collection, invalidate_cache
-from middleware.candidate_auth import oauth2_scheme_candidate, verify_candidate
+from middleware.candidate_auth import verify_candidate
+from utils.admin_log import log_action
 from utils.email import send_email
 from utils.auth import (
-    SECRET_KEY, ALGORITHM, create_access_token, finish_failed_login, hash_password, revoke_token,
-    upgrade_password_hash, verify_password,
+    PASSWORD_RESET, create_access_token, finish_failed_login, hash_password, read_token, revoke_token,
+    sign_token, upgrade_password_hash, verify_password,
 )
 from utils.otp import check_otp, hash_otp
 from utils.rate_limit import client_ip, limit
@@ -49,7 +50,7 @@ from utils.validators import (
     validate_required,
 )
 from utils.google_auth import verify_google_id_token
-from utils.account_lockout import clear_failed_attempts, count_login_attempt, ensure_not_locked
+from utils.account_lockout import MAX_FAILED_ATTEMPTS, clear_failed_attempts, count_login_attempt, count_unknown_email, ensure_not_locked
 
 router = APIRouter()
 
@@ -312,13 +313,18 @@ def login_candidate(data: LoginRequest, request: Request):
     # one. The explicit role check below is defense-in-depth in case a non
     # "user" role ever ends up in users_collection.
     if not user or user.get("role") != "user":
+        counted = count_unknown_email("candidate", normalized_email)
         finish_failed_login(started)
+        ensure_not_locked(counted)
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password")
 
     # FR 2-03: per-account lockout after repeated failures (see utils/account_lockout.py)
     counted = count_login_attempt(users_collection, user)
     if not verify_password(data.password, user.get("password") or ""):
         finish_failed_login(started)
+        print(f"[SECURITY] Wrong password for candidate {user['_id']}")
+        if counted["failed_login_attempts"] >= MAX_FAILED_ATTEMPTS:
+            log_action("CANDIDATE_LOCKED", "System", f"Candidate {user['_id']}", severity="warning")
         ensure_not_locked(counted)
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password")
     clear_failed_attempts(users_collection, user)
@@ -504,8 +510,8 @@ def update_candidate_profile(data: UpdateProfileRequest, token_payload: dict = D
 # ---------------------------------------------------------------------------
 
 @router.post("/logout")
-def logout_candidate(token: str = Depends(oauth2_scheme_candidate), token_payload: dict = Depends(verify_candidate)):
-    revoke_token(token, token_payload)
+def logout_candidate(token_payload: dict = Depends(verify_candidate)):
+    revoke_token(token_payload)
     return {"message": "Signed out."}
 
 
@@ -602,13 +608,7 @@ def _send_candidate_otp_email(to_email: str, otp: str) -> bool:
 
 
 def _create_password_reset_token(user_id: str, email: str) -> str:
-    payload = {
-        "purpose": "password_reset",
-        "user_id": user_id,
-        "email": email,
-        "exp": datetime.utcnow() + timedelta(minutes=5),
-    }
-    return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
+    return sign_token(PASSWORD_RESET, {"user_id": user_id, "email": email}, timedelta(minutes=5))
 
 
 @router.post("/forgot-password/send-otp")
@@ -704,11 +704,11 @@ def reset_candidate_password(data: ResetPasswordRequest):
 
     # Verify cryptographic reset token
     try:
-        payload = jwt.decode(data.reset_token, SECRET_KEY, algorithms=[ALGORITHM])
-        if payload.get("purpose") != "password_reset" or payload.get("email") != normalized_email:
+        payload = read_token(PASSWORD_RESET, data.reset_token)
+        if payload.get("email") != normalized_email:
             raise HTTPException(status_code=400, detail="Invalid or expired password reset session.")
         user_id = payload.get("user_id")
-    except JWTError:
+    except jwt.PyJWTError:
         raise HTTPException(status_code=400, detail="Invalid or expired password reset session. Please request a new code.")
 
     # Single use: the reset session is only valid while its verified code

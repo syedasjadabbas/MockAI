@@ -20,10 +20,12 @@ from utils.auth import (create_access_token, finish_failed_login, hash_password,
 from utils.otp import check_otp, hash_otp
 from utils.rate_limit import client_ip, limit
 from utils.validators import validate_email, validate_password_strength
-from middleware.admin_auth import oauth2_scheme, verify_admin
+from middleware.admin_auth import verify_admin
+from utils.admin_log import log_action, log_view
 from services.safe_errors import without_raw_errors
 from utils.startup_checks import is_production
-from utils.account_lockout import MAX_FAILED_ATTEMPTS, clear_failed_attempts, count_login_attempt, ensure_not_locked
+from utils.account_lockout import (MAX_FAILED_ATTEMPTS, clear_failed_attempts, count_login_attempt, count_unknown_email,
+                                   ensure_not_locked)
 from datetime import datetime, timedelta
 from html import escape
 import calendar
@@ -44,15 +46,6 @@ def _temp_password_matches(user: dict, password: str) -> bool:
     expires = user.get("temp_password_expires_at")
     return bool(expires and expires > datetime.utcnow()
                 and verify_password(password, user.get("temp_password") or ""))
-
-def log_action(action: str, admin_email: str, target: str = "System", severity: str = "info"):
-    admin_logs_collection.insert_one({
-        "action": action,
-        "admin_email": admin_email,
-        "target": target,
-        "severity": severity,
-        "created_at": datetime.utcnow()
-    })
 
 class LoginRequest(BaseModel):
     email: str
@@ -124,7 +117,11 @@ def verify_admin_login_code(data: LoginCodeRequest, request: Request):
     record = otps_collection.find_one({"type": "admin_login", "login_hash": _login_id_hash(data.login_id)})
     if not record or record["expires_at"] < datetime.utcnow():
         raise expired
-    check_otp(record, data.code.strip())
+    try:
+        check_otp(record, data.code.strip())
+    except HTTPException:
+        log_action("LOGIN_CODE_FAILED", record["email"], "Admin login", severity="warning")
+        raise
     if otps_collection.delete_one({"_id": record["_id"]}).deleted_count != 1:
         raise expired  # already used
     user = admins_collection.find_one({"_id": record["admin_id"], "role": "admin"})
@@ -135,8 +132,8 @@ def verify_admin_login_code(data: LoginCodeRequest, request: Request):
 
 
 @router.post("/logout")
-def admin_logout(token: str = Depends(oauth2_scheme), token_payload: dict = Depends(verify_admin)):
-    revoke_token(token, token_payload)
+def admin_logout(token_payload: dict = Depends(verify_admin)):
+    revoke_token(token_payload)
     return {"message": "Signed out."}
 
 
@@ -151,7 +148,11 @@ def admin_login(login_data: LoginRequest, request: Request):
     
     # 2. If user not found -> return 401
     if not user or user.get("role") != "admin":
+        counted = count_unknown_email("admin", normalized_email)
         finish_failed_login(started)
+        # The typed text is not kept: it can be a mistyped password.
+        log_action("LOGIN_FAILED", "Unknown email", "Admin login", severity="warning")
+        ensure_not_locked(counted)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, 
             detail="Invalid email or password"
@@ -171,6 +172,7 @@ def admin_login(login_data: LoginRequest, request: Request):
         counted = count_login_attempt(admins_collection, user)
         if not verify_password(login_data.password, stored_password):
             finish_failed_login(started)
+            log_action("LOGIN_FAILED", normalized_email, "Admin login", severity="warning")
             if counted["failed_login_attempts"] >= MAX_FAILED_ATTEMPTS:
                 log_action("ACCOUNT_LOCKED", normalized_email, normalized_email, severity="warning")
             ensure_not_locked(counted)
@@ -641,6 +643,7 @@ def _participation_trends(days: int = 30) -> dict:
 
 @router.get("/users")
 def get_users(token_payload: dict = Depends(verify_admin)):
+    log_view("VIEW_USERS", _acting_admin_email(token_payload), "Candidate list")
     cached = get_cached("users_list")
     if cached:
         return cached
@@ -699,7 +702,7 @@ def create_user(user_data: CreateUserRequest, token_payload: dict = Depends(veri
     
     admin_user = admins_collection.find_one({"_id": ObjectId(token_payload.get("user_id"))})
     admin_email = admin_user.get("email") if admin_user else "Unknown Admin"
-    log_action("CREATE_USER", admin_email, f"Created User: {user_data.name}")
+    log_action("CREATE_USER", admin_email, "New candidate")
     
     created_user = users_collection.find_one({"_id": result.inserted_id})
     created_user.pop("password", None)
@@ -745,7 +748,7 @@ def update_user(id: str, user_data: UpdateUserRequest, token_payload: dict = Dep
     if email != user.get("email"):
         check_duplicate_email(email, exclude_user_id=id)
     users_collection.update_one({"_id": user["_id"]}, {"$set": {"name": name, "email": email, "updated_at": datetime.utcnow()}})
-    log_action("UPDATE_USER", _acting_admin_email(token_payload), f"User: {name} ({email})")
+    log_action("UPDATE_USER", _acting_admin_email(token_payload), f"Candidate {id}")
     invalidate_cache("dashboard_stats")
     updated = users_collection.find_one({"_id": user["_id"]}, {"password": 0})
     updated["interview_count"] = interviews_collection.count_documents({"user_id": id})
@@ -761,7 +764,7 @@ def set_user_status(id: str, data: UserStatusRequest, token_payload: dict = Depe
     user = _candidate_or_404(id)
     users_collection.update_one({"_id": user["_id"]}, {"$set": {"status": data.status, "updated_at": datetime.utcnow()}})
     action = "SUSPEND_USER" if data.status == "suspended" else "REACTIVATE_USER"
-    log_action(action, _acting_admin_email(token_payload), f"User: {user.get('name')} ({user.get('email')})", severity="warning" if data.status == "suspended" else "info")
+    log_action(action, _acting_admin_email(token_payload), f"Candidate {id}", severity="warning" if data.status == "suspended" else "info")
     updated = users_collection.find_one({"_id": user["_id"]}, {"password": 0})
     updated["interview_count"] = interviews_collection.count_documents({"user_id": id})
     return serialize_mongo(updated)
@@ -785,7 +788,7 @@ def delete_user(id: str, token_payload: dict = Depends(verify_admin)):
     surveys_collection.delete_many({"user_id": id})
     appointments_collection.delete_many({"candidate_id": id})
     users_collection.delete_one({"_id": user["_id"]})
-    log_action("DELETE_USER", _acting_admin_email(token_payload), f"User: {user.get('name')} ({user.get('email')}), {len(interview_ids)} interview(s)", severity="warning")
+    log_action("DELETE_USER", _acting_admin_email(token_payload), f"Candidate {id}, {len(interview_ids)} interview(s)", severity="warning")
     invalidate_cache("dashboard_stats")
     return {"deleted": True, "interviews_deleted": len(interview_ids)}
 
@@ -904,6 +907,7 @@ def get_interview(id: str, token_payload: dict = Depends(verify_admin)):
     if not interview:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Interview not found")
         
+    log_view("VIEW_INTERVIEW", _acting_admin_email(token_payload), f"Interview {id}")
     attach_candidate_names([interview])
     interview["evaluation"] = without_raw_errors(interview.get("evaluation"))
     return serialize_mongo(interview)

@@ -12,7 +12,8 @@
 # dependency list would add a second OpenCV build (opencv-contrib-python)
 # next to the one already used. Everything else it needs is listed here.
 -r requirements.txt
-transformers==5.20.2
+transformers==5.25.0
+soupsieve==4.1.6  # pulled in by deepface; older ones have a known flaw
 tensorflow==2.20.0
 tf-keras==2.20.1
 deepface==0.0.102

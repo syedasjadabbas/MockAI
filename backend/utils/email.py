@@ -11,6 +11,12 @@ from fastapi import HTTPException, status
 DELIVERY_FAILED = "The e-mail could not be sent. Please try again later."
 
 
+def masked(address: str) -> str:
+    """For logs: enough to recognise an address, not to use it."""
+    name, _, domain = (address or "").partition("@")
+    return f"{name[:2]}***@{domain}"
+
+
 def send_email(to_email: str, subject: str, html_content: str, sender_display_name: str = "MockAI") -> bool:
     """
     Sends an HTML email via SMTP (configured for Gmail or custom SMTP).
@@ -20,7 +26,7 @@ def send_email(to_email: str, subject: str, html_content: str, sender_display_na
     API endpoints report failures properly to the client.
     """
     if os.getenv("TESTING") == "1":
-        print(f"[TESTING] Skipped real SMTP email to {to_email} (Subject: '{subject}')")
+        print(f"[TESTING] Skipped real SMTP email to {masked(to_email)} (Subject: '{subject}')")
         return True
 
     sender_email = os.getenv("SMTP_EMAIL", "").strip()
@@ -34,7 +40,7 @@ def send_email(to_email: str, subject: str, html_content: str, sender_display_na
         smtp_port = 587
 
     if not sender_email or not sender_password:
-        print(f"[ERROR] SMTP not configured. Cannot send email to {to_email}.")
+        print(f"[ERROR] SMTP not configured. Cannot send email to {masked(to_email)}.")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=DELIVERY_FAILED
@@ -63,13 +69,13 @@ def send_email(to_email: str, subject: str, html_content: str, sender_display_na
         server.send_message(msg)
         return True
     except smtplib.SMTPAuthenticationError as auth_err:
-        print(f"[ERROR] Gmail SMTP authentication failed for {to_email}: {auth_err}")
+        print(f"[ERROR] Gmail SMTP authentication failed for {masked(to_email)}: code {auth_err.smtp_code}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=DELIVERY_FAILED
         )
     except (smtplib.SMTPConnectError, socket.timeout, TimeoutError) as conn_err:
-        print(f"[ERROR] Gmail SMTP connection failed for {to_email}: {conn_err}")
+        print(f"[ERROR] Gmail SMTP connection failed for {masked(to_email)}: {type(conn_err).__name__}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=DELIVERY_FAILED
@@ -77,7 +83,7 @@ def send_email(to_email: str, subject: str, html_content: str, sender_display_na
     except HTTPException:
         raise
     except Exception as exc:
-        print(f"[ERROR] Email delivery failed for {to_email}: {type(exc).__name__}: {exc}")
+        print(f"[ERROR] Email delivery failed for {masked(to_email)}: {type(exc).__name__}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=DELIVERY_FAILED
