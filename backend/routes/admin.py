@@ -15,16 +15,23 @@ from database import (
     set_cached,
     invalidate_cache
 )
-from utils.auth import verify_password, create_access_token, hash_password, spend_password_check_time
+from utils.auth import (create_access_token, finish_failed_login, hash_password, revoke_token, token_is_outdated,
+                        upgrade_password_hash, verify_password)
 from utils.otp import check_otp, hash_otp
 from utils.rate_limit import client_ip, limit
 from utils.validators import validate_email, validate_password_strength
-from middleware.admin_auth import verify_admin
-from utils.account_lockout import ensure_not_locked, register_failed_attempt, clear_failed_attempts
+from middleware.admin_auth import oauth2_scheme, verify_admin
+from services.safe_errors import without_raw_errors
+from utils.startup_checks import is_production
+from utils.account_lockout import MAX_FAILED_ATTEMPTS, clear_failed_attempts, count_login_attempt, ensure_not_locked
 from datetime import datetime, timedelta
 from html import escape
+import calendar
+import hashlib
+import os
 import secrets
 import string
+import time
 
 router = APIRouter()
 
@@ -55,23 +62,96 @@ class ChangePasswordRequest(BaseModel):
     old_password: str
     new_password: str
 
+LOGIN_CODE_MINUTES = 10
+
+
+def login_code_required() -> bool:
+    """Second step of an admin login: a code sent by e-mail. On in production
+    unless ADMIN_LOGIN_CODE=off, which is only for when e-mail is broken."""
+    choice = (os.getenv("ADMIN_LOGIN_CODE") or "").strip().lower()
+    return choice == "on" or (choice != "off" and is_production())
+
+
+def _login_id_hash(login_id: str) -> str:
+    return hashlib.sha256(login_id.encode("utf-8")).hexdigest()
+
+
+def _start_login_code(user: dict) -> dict:
+    email = user["email"]
+    if email.endswith(tuple("@" + d for d in NO_RESET_DOMAINS)):
+        # Nobody here can read that mailbox, and its owner must not get codes.
+        log_action("LOGIN_REFUSED", email, email, severity="warning")
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
+                            detail="This account cannot receive a sign-in code. Please use another admin account.")
+    limit("admin-login-code", email, 10, 3600)
+    code = "".join(secrets.choice(string.digits) for _ in range(6))
+    login_id = secrets.token_urlsafe(32)
+    now = datetime.utcnow()
+    otps_collection.insert_one({
+        "type": "admin_login", "email": email, "admin_id": user["_id"], "login_hash": _login_id_hash(login_id),
+        "otp_hash": hash_otp(code), "attempts": 0, "created_at": now,
+        "expires_at": now + timedelta(minutes=LOGIN_CODE_MINUTES),
+    })
+    send_email(to_email=email, subject="MockAI Admin - Your sign-in code", sender_display_name="MockAI Admin", html_content=f"""
+    <html>
+      <body style="font-family: Arial, sans-serif; background-color: #080a10; padding: 40px 20px; margin: 0;">
+        <div style="max-width: 500px; margin: 0 auto; background-color: #0f1624; padding: 30px; border-radius: 16px;">
+          <h2 style="color: #ffffff; margin-top: 0;">MockAI Admin sign-in</h2>
+          <p style="color: #94a3b8; font-size: 15px;">Enter this code to finish signing in. It works for {LOGIN_CODE_MINUTES} minutes.</p>
+          <p style="color: #ffffff; font-family: monospace; font-size: 28px; font-weight: bold; letter-spacing: 4px; text-align: center;">{code}</p>
+          <p style="color: #94a3b8; font-size: 14px;">If you did not try to sign in, someone knows your password. Change it now.</p>
+        </div>
+      </body>
+    </html>
+    """)
+    return {"code_required": True, "login_id": login_id}
+
+
+def _finish_login(user: dict) -> dict:
+    log_action("LOGIN", user["email"], user["email"])
+    return {"access_token": create_access_token({"user_id": str(user["_id"]), "role": "admin"}), "token_type": "bearer"}
+
+
+class LoginCodeRequest(BaseModel):
+    login_id: str
+    code: str
+
+
+@router.post("/login/verify-code")
+def verify_admin_login_code(data: LoginCodeRequest, request: Request):
+    limit("admin-login", client_ip(request), 10, 60)
+    expired = HTTPException(status_code=400, detail="This code has expired. Please sign in again.")
+    record = otps_collection.find_one({"type": "admin_login", "login_hash": _login_id_hash(data.login_id)})
+    if not record or record["expires_at"] < datetime.utcnow():
+        raise expired
+    check_otp(record, data.code.strip())
+    if otps_collection.delete_one({"_id": record["_id"]}).deleted_count != 1:
+        raise expired  # already used
+    user = admins_collection.find_one({"_id": record["admin_id"], "role": "admin"})
+    started = calendar.timegm(record["created_at"].utctimetuple())
+    if not user or token_is_outdated({"iat": started}, user):
+        raise expired  # removed, or the password was changed meanwhile
+    return _finish_login(user)
+
+
+@router.post("/logout")
+def admin_logout(token: str = Depends(oauth2_scheme), token_payload: dict = Depends(verify_admin)):
+    revoke_token(token, token_payload)
+    return {"message": "Signed out."}
+
+
 @router.post("/login")
 def admin_login(login_data: LoginRequest, request: Request):
     limit("admin-login", client_ip(request), 10, 60)
+    started = time.monotonic()
     normalized_email = login_data.email.strip().lower()
 
     # 1. Find user in admins_collection using email
     user = admins_collection.find_one({"email": normalized_email})
     
     # 2. If user not found -> return 401
-    if not user:
-        spend_password_check_time(login_data.password)
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED, 
-            detail="Invalid email or password"
-        )
-        
-    if user.get("role") != "admin":
+    if not user or user.get("role") != "admin":
+        finish_failed_login(started)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, 
             detail="Invalid email or password"
@@ -87,29 +167,24 @@ def admin_login(login_data: LoginRequest, request: Request):
                      "failed_login_attempts": 0, "locked_until": None},
             "$unset": {"temp_password": "", "temp_password_expires_at": ""},
         })
-    elif ensure_not_locked(user) or not verify_password(login_data.password, stored_password):
-        if register_failed_attempt(admins_collection, user):
-            log_action("ACCOUNT_LOCKED", normalized_email, normalized_email, severity="warning")
-            ensure_not_locked(admins_collection.find_one({"_id": user["_id"]}))
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED, 
-            detail="Invalid email or password"
-        )
+    else:
+        counted = count_login_attempt(admins_collection, user)
+        if not verify_password(login_data.password, stored_password):
+            finish_failed_login(started)
+            if counted["failed_login_attempts"] >= MAX_FAILED_ATTEMPTS:
+                log_action("ACCOUNT_LOCKED", normalized_email, normalized_email, severity="warning")
+            ensure_not_locked(counted)
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid email or password"
+            )
+        upgrade_password_hash(admins_collection, user, login_data.password)
     clear_failed_attempts(admins_collection, user)
         
-    # 5. Create JWT
-    token_payload = {
-        "user_id": str(user["_id"]),
-        "role": user.get("role")
-    }
-    access_token = create_access_token(token_payload)
-    
-    # 6. Response
-    log_action("LOGIN", normalized_email, normalized_email)
-    return {
-        "access_token": access_token,
-        "token_type": "bearer"
-    }
+    # 5. Second step, or the session itself
+    if login_code_required():
+        return _start_login_code(user)
+    return _finish_login(user)
 
 @router.put("/change-password")
 def change_admin_password(
@@ -830,6 +905,7 @@ def get_interview(id: str, token_payload: dict = Depends(verify_admin)):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Interview not found")
         
     attach_candidate_names([interview])
+    interview["evaluation"] = without_raw_errors(interview.get("evaluation"))
     return serialize_mongo(interview)
 
 class UpdateInterviewRequest(BaseModel):

@@ -14,7 +14,7 @@ import {
   GraduationCap,
   X
 } from 'lucide-react';
-import { prefetch } from '../api';
+import { fetchWithAuth, prefetch } from '../api';
 
 const prefetchedItems = new Set();
 
@@ -137,7 +137,12 @@ const Sidebar = ({ mobileOpen = false, setMobileOpen = () => {} }) => {
         {/* Footer / Logout */}
         <div className="p-4 border-t border-[var(--border-panel)]">
           <button 
-            onClick={() => {
+            onClick={async () => {
+              // The server refuses this session from now on, even if copied.
+              await Promise.race([
+                fetchWithAuth('/logout', { method: 'POST' }).catch(() => {}),
+                new Promise((resolve) => setTimeout(resolve, 3000)),
+              ]);
               localStorage.removeItem('mockai_admin_auth');
               localStorage.removeItem('mockai_admin_token');
               window.location.href = '/admin/login';

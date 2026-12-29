@@ -20,6 +20,7 @@ mounted at /admin - a fully separate route namespace so nothing here can
 collide with or affect the Admin Panel.
 """
 import re
+import hashlib
 import os
 import secrets
 import string
@@ -33,10 +34,11 @@ from jose import JWTError, jwt
 from pydantic import BaseModel, Field
 
 from database import users_collection, admins_collection, otps_collection, invalidate_cache
-from middleware.candidate_auth import verify_candidate
+from middleware.candidate_auth import oauth2_scheme_candidate, verify_candidate
 from utils.email import send_email
 from utils.auth import (
-    SECRET_KEY, ALGORITHM, create_access_token, hash_password, spend_password_check_time, verify_password,
+    SECRET_KEY, ALGORITHM, create_access_token, finish_failed_login, hash_password, revoke_token,
+    upgrade_password_hash, verify_password,
 )
 from utils.otp import check_otp, hash_otp
 from utils.rate_limit import client_ip, limit
@@ -47,7 +49,7 @@ from utils.validators import (
     validate_required,
 )
 from utils.google_auth import verify_google_id_token
-from utils.account_lockout import ensure_not_locked, register_failed_attempt, clear_failed_attempts
+from utils.account_lockout import clear_failed_attempts, count_login_attempt, ensure_not_locked
 
 router = APIRouter()
 
@@ -76,10 +78,20 @@ class RegisterRequest(BaseModel):
 
 class VerifyRegisterOtpRequest(BaseModel):
     email: str
+    signup_id: str = ""
     otp: str
 
 class ResendRegisterOtpRequest(BaseModel):
     email: str
+    signup_id: str = ""
+
+
+def _signup_query(email: str, signup_id: str) -> dict:
+    """The sign-up started by this browser. Someone else who signs up with
+    the same address gets a separate one, so the code sent to the owner can
+    never confirm a password that a stranger chose."""
+    return {"email": email, "type": "candidate_registration",
+            "signup_hash": hashlib.sha256(signup_id.encode("utf-8")).hexdigest()}
 
 
 def _send_candidate_registration_otp_email(to_email: str, name: str, otp: str) -> bool:
@@ -159,7 +171,8 @@ def initiate_candidate_registration(data: RegisterRequest, request: Request):
     check_duplicate_email(normalized_email)
 
     # Check cooldown on resending (minimum 45s between attempts)
-    existing = otps_collection.find_one({"email": normalized_email, "type": "candidate_registration"})
+    existing = otps_collection.find_one({"email": normalized_email, "type": "candidate_registration"},
+                                        sort=[("created_at", -1)])
     if existing and existing.get("created_at"):
         elapsed = (datetime.utcnow() - existing["created_at"]).total_seconds()
         if elapsed < 45:
@@ -176,27 +189,21 @@ def initiate_candidate_registration(data: RegisterRequest, request: Request):
     hashed_pwd = hash_password(data.password)
 
     # Store pending registration in otps_collection with 5-minute TTL
-    otps_collection.update_one(
-        {"email": normalized_email, "type": "candidate_registration"},
-        {
-            "$set": {
-                "email": normalized_email,
-                "type": "candidate_registration",
-                "name": data.name.strip(),
-                "password_hash": hashed_pwd,
-                "otp_hash": otp_hash,
-                "expires_at": datetime.utcnow() + timedelta(minutes=5),
-                "created_at": datetime.utcnow(),
-                "verified": False,
-                "attempts": 0,
-            }
-        },
-        upsert=True,
-    )
+    signup_id = secrets.token_urlsafe(32)
+    otps_collection.insert_one({
+        **_signup_query(normalized_email, signup_id),
+        "name": data.name.strip(),
+        "password_hash": hashed_pwd,
+        "otp_hash": otp_hash,
+        "expires_at": datetime.utcnow() + timedelta(minutes=5),
+        "created_at": datetime.utcnow(),
+        "verified": False,
+        "attempts": 0,
+    })
 
     _send_candidate_registration_otp_email(normalized_email, data.name, otp)
 
-    return {"message": "Verification code sent to your email address."}
+    return {"message": "Verification code sent to your email address.", "signup_id": signup_id}
 
 
 @router.post("/register/verify-otp", status_code=status.HTTP_201_CREATED)
@@ -208,10 +215,7 @@ def verify_candidate_registration_otp(data: VerifyRegisterOtpRequest, request: R
     if len(otp_input) != 6 or not otp_input.isdigit():
         raise HTTPException(status_code=400, detail="Please enter a valid 6-digit verification code.")
 
-    record = otps_collection.find_one({
-        "email": normalized_email,
-        "type": "candidate_registration",
-    })
+    record = otps_collection.find_one(_signup_query(normalized_email, data.signup_id))
 
     if not record or not record.get("expires_at"):
         raise HTTPException(status_code=400, detail="Verification code has expired or is invalid. Please sign up again.")
@@ -237,8 +241,8 @@ def verify_candidate_registration_otp(data: VerifyRegisterOtpRequest, request: R
     result = users_collection.insert_one(new_user)
     invalidate_cache("dashboard_stats")
 
-    # Invalidate OTP record immediately
-    otps_collection.delete_one({"_id": record["_id"]})
+    # Invalidate every pending sign-up for this address immediately
+    otps_collection.delete_many({"email": normalized_email, "type": "candidate_registration"})
 
     return {
         "message": "Email verified successfully. Account created.",
@@ -251,10 +255,7 @@ def resend_candidate_registration_otp(data: ResendRegisterOtpRequest, request: R
     limit("send-code", client_ip(request), 30, 3600)
     normalized_email = data.email.strip().lower()
 
-    record = otps_collection.find_one({
-        "email": normalized_email,
-        "type": "candidate_registration",
-    })
+    record = otps_collection.find_one(_signup_query(normalized_email, data.signup_id))
 
     if not record:
         raise HTTPException(status_code=400, detail="No pending registration found. Please sign up again.")
@@ -301,6 +302,7 @@ class LoginRequest(BaseModel):
 @router.post("/login")
 def login_candidate(data: LoginRequest, request: Request):
     limit("candidate-login", client_ip(request), 10, 60)
+    started = time.monotonic()
     normalized_email = data.email.strip().lower()
 
     user = users_collection.find_one({"email": normalized_email})
@@ -310,16 +312,17 @@ def login_candidate(data: LoginRequest, request: Request):
     # one. The explicit role check below is defense-in-depth in case a non
     # "user" role ever ends up in users_collection.
     if not user or user.get("role") != "user":
-        spend_password_check_time(data.password)
+        finish_failed_login(started)
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password")
 
     # FR 2-03: per-account lockout after repeated failures (see utils/account_lockout.py)
-    ensure_not_locked(user)
+    counted = count_login_attempt(users_collection, user)
     if not verify_password(data.password, user.get("password") or ""):
-        if register_failed_attempt(users_collection, user):
-            ensure_not_locked(users_collection.find_one({"_id": user["_id"]}))
+        finish_failed_login(started)
+        ensure_not_locked(counted)
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password")
     clear_failed_attempts(users_collection, user)
+    upgrade_password_hash(users_collection, user, data.password)
     if user.get("status") == "suspended":
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="This account has been suspended. Please contact support.")
 
@@ -497,20 +500,13 @@ def update_candidate_profile(data: UpdateProfileRequest, token_payload: dict = D
 
 
 # ---------------------------------------------------------------------------
-# Logout - stateless JWT, no server-side session to destroy.
-#
-# There is deliberately no POST /candidate/logout endpoint. With a stateless
-# JWT and no token-blocklist/session-store infrastructure in this backend,
-# there is nothing a logout *request* could invalidate server-side that
-# calling it wouldn't already achieve by doing nothing. The correct and
-# complete logout mechanism is what the frontend already does: delete the
-# token from localStorage (candidateAuth.js's logout()) so the browser can
-# no longer present it. The token itself remains technically valid until
-# its 24h expiry if captured beforehand - a known, explicitly documented
-# limitation of pure stateless JWT (see the final report's "remaining
-# limitations"), not something worth inventing a session store to solve in
-# this authentication-only phase.
+# Logout - the token is refused from now on, even if someone copied it.
 # ---------------------------------------------------------------------------
+
+@router.post("/logout")
+def logout_candidate(token: str = Depends(oauth2_scheme_candidate), token_payload: dict = Depends(verify_candidate)):
+    revoke_token(token, token_payload)
+    return {"message": "Signed out."}
 
 
 # ---------------------------------------------------------------------------

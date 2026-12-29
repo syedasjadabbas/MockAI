@@ -62,7 +62,7 @@ def register_and_login(label: str):
     otp_doc = otps_collection.find_one({"email": email.lower(), "type": "candidate_registration"})
     test_hash = hashlib.sha256(b"123456").hexdigest()
     otps_collection.update_one({"_id": otp_doc["_id"]}, {"$set": {"otp_hash": test_hash}})
-    verify_resp = client.post("/candidate/register/verify-otp", json={"email": email, "otp": "123456"})
+    verify_resp = client.post("/candidate/register/verify-otp", json={"email": email, "signup_id": reg.json()["signup_id"], "otp": "123456"})
     expect(verify_resp.status_code == 201, f"Candidate {label} verifies successfully")
     login_resp = client.post("/candidate/login", json={"email": email, "password": password})
     expect(login_resp.status_code == 200, f"Candidate {label} logs in successfully")

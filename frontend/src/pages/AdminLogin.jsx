@@ -30,10 +30,35 @@ const AdminLogin = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [loginId, setLoginId] = useState('');
+  const [code, setCode] = useState('');
   const [showForgotPwd, setShowForgotPwd] = useState(false);
   const [forgotEmail, setForgotEmail] = useState('');
   const [resetSuccess, setResetSuccess] = useState(false);
   const navigate = useNavigate();
+
+  const finishLogin = (data) => {
+    setError('');
+    localStorage.setItem('mockai_admin_auth', 'true');
+    localStorage.setItem('mockai_admin_token', data.access_token);
+    navigate('/admin/dashboard');
+  };
+
+  const handleCode = (e) => {
+    e.preventDefault();
+    setLoading(true);
+    setError('');
+
+    fetchWithAuth('/login/verify-code', {
+      method: 'POST',
+      body: JSON.stringify({ login_id: loginId, code })
+    })
+    .then(finishLogin)
+    .catch((err) => {
+      setError(err?.message || 'The code could not be checked. Please try again.');
+      setLoading(false);
+    });
+  };
 
   const handleLogin = (e) => {
     e.preventDefault();
@@ -44,16 +69,18 @@ const AdminLogin = () => {
       body: JSON.stringify({ email, password })
     })
     .then(data => {
+      if (!data.code_required) return finishLogin(data);
       setError('');
-      localStorage.setItem('mockai_admin_auth', 'true');
-      localStorage.setItem('mockai_admin_token', data.access_token);
-      navigate('/admin/dashboard');
+      setPassword('');
+      setCode('');
+      setLoginId(data.login_id);
+      setLoading(false);
     })
     .catch((err) => {
       // Surface lockout / rate-limit messages (FR 2-03); keep the generic
       // message for everything else so account existence isn't revealed.
       const msg = err?.message || '';
-      setError(/locked|too many/i.test(msg) ? msg : 'Invalid email or password');
+      setError(/locked|too many|sign-in code|could not be sent/i.test(msg) ? msg : 'Invalid email or password');
       setLoading(false);
     });
   };
@@ -160,6 +187,48 @@ const AdminLogin = () => {
                   </div>
                   <button type="submit" disabled={loading} className="aa-btn aa-btn-primary w-full py-2.5">
                     {loading ? 'Processing…' : 'Send Temporary Password'}
+                  </button>
+                </form>
+              </>
+            ) : loginId ? (
+              <>
+                <button
+                  onClick={() => { setLoginId(''); setError(''); }}
+                  className="aa-btn aa-btn-ghost gap-1.5 px-0 py-1 mb-6 text-xs"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" /> Back to sign in
+                </button>
+
+                <h2 className="text-xl font-bold tracking-tight mb-1.5">Check your email</h2>
+                <p className="text-sm mb-6" style={{ color: 'var(--aa-text-secondary)' }}>
+                  Enter the 6-digit code we sent to {email}. It works for 10 minutes.
+                </p>
+
+                <form onSubmit={handleCode} className="space-y-4">
+                  <div>
+                    <label htmlFor="admin-login-code" className="aa-label block mb-1.5">Sign-in code</label>
+                    <input
+                      id="admin-login-code"
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      maxLength={6}
+                      value={code}
+                      onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
+                      autoFocus
+                      required
+                      className="aa-input w-full px-4 py-2.5 rounded-xl text-sm tracking-widest"
+                    />
+                  </div>
+
+                  {error && (
+                    <div role="alert" className="aa-alert-danger rounded-xl px-3.5 py-3 flex items-center gap-2 text-xs font-semibold">
+                      <AlertCircle className="w-4 h-4 flex-shrink-0" /> {error}
+                    </div>
+                  )}
+
+                  <button type="submit" disabled={loading || code.length !== 6} className="aa-btn aa-btn-primary w-full py-2.5 mt-2">
+                    {loading ? 'Checking…' : 'Confirm'}
                   </button>
                 </form>
               </>

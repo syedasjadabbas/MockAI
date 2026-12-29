@@ -23,6 +23,7 @@ from datetime import datetime
 from typing import Dict, List, Optional, Tuple
 from bson import ObjectId
 
+from services.safe_errors import NOT_FINISHED, SCORING_FAILED, without_raw_errors
 from database import interviews_collection, questions_collection
 from services.asr_google import GoogleSpeechASRService
 from services.question_evaluator import evaluate_question_response
@@ -191,7 +192,7 @@ def recover_stuck_evaluation(interview: Dict, stale_minutes: float = STALE_PROCE
             {"_id": interview["_id"], "evaluation_status": "processing"},
             {"$set": {
                 "evaluation_status": "failed",
-                "evaluation.failed_reason": f"Evaluation did not finish after {attempts + 1} attempts. Please contact support.",
+                "evaluation.failed_reason": NOT_FINISHED,
                 "evaluation.completed_at": now,
             }},
         )
@@ -371,7 +372,7 @@ def _evaluate_interview_job_unlocked(interview_id: str) -> Dict:
             {"_id": obj_id},
             {"$unset": {"answer_analysis": ""}, "$set": {
                 "evaluation_status": "completed",
-                "evaluation": evaluation_doc,
+                "evaluation": without_raw_errors(evaluation_doc),  # details are in the log
                 # Denormalize top-level fields for Admin's existing views
                 "score": aggregate_res["overall_score"],
                 "confidence": aggregate_res["confidence_score"],
@@ -391,14 +392,14 @@ def _evaluate_interview_job_unlocked(interview_id: str) -> Dict:
                 "evaluation_status": "failed",
                 "evaluation": {
                     "completed_at": fail_now,
-                    "failed_reason": str(e),
+                    "failed_reason": SCORING_FAILED,
                 },
             }
         else:
             fail_set = {
                 "evaluation_status": "failed",
                 "evaluation.completed_at": fail_now,
-                "evaluation.failed_reason": str(e),
+                "evaluation.failed_reason": SCORING_FAILED,
             }
         interviews_collection.update_one({"_id": obj_id}, {"$set": fail_set})
         raise e

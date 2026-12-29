@@ -62,13 +62,17 @@ function cacheSession(session) {
   return session;
 }
 
+// Ties the e-mailed code to the sign-up started in this tab (see
+// backend/routes/candidate.py _signup_query).
+let signupId = '';
+
 export async function initiateRegistration({ name, email, password, confirmPassword }) {
   if (!name?.trim()) throw new Error('Please enter your full name.');
   if (!email?.trim()) throw new Error('Please enter your email address.');
   if (!password || password.length < 8) throw new Error('Password must be at least 8 characters.');
   if (password !== confirmPassword) throw new Error('Passwords do not match.');
 
-  return fetchCandidateApi('/register/send-otp', {
+  const started = await fetchCandidateApi('/register/send-otp', {
     method: 'POST',
     body: JSON.stringify({
       name: name.trim(),
@@ -77,6 +81,8 @@ export async function initiateRegistration({ name, email, password, confirmPassw
       confirm_password: confirmPassword,
     }),
   });
+  signupId = started?.signup_id || '';
+  return started;
 }
 
 export async function register(params) {
@@ -92,7 +98,7 @@ export async function verifyRegistrationOtp({ email, otp }) {
 
   return fetchCandidateApi('/register/verify-otp', {
     method: 'POST',
-    body: JSON.stringify({ email: email.trim(), otp: otp.trim() }),
+    body: JSON.stringify({ email: email.trim(), otp: otp.trim(), signup_id: signupId }),
   });
 }
 
@@ -100,7 +106,7 @@ export async function resendRegistrationOtp(email) {
   if (!email?.trim()) throw new Error('Please enter your email address.');
   return fetchCandidateApi('/register/resend-otp', {
     method: 'POST',
-    body: JSON.stringify({ email: email.trim() }),
+    body: JSON.stringify({ email: email.trim(), signup_id: signupId }),
   });
 }
 
@@ -187,10 +193,12 @@ export async function resetPasswordWithOtp({ email, resetToken, newPassword, con
   });
 }
 
-// Stateless JWT, no server-side session to destroy - see backend/routes/
-// candidate.py's comment on why there is deliberately no logout endpoint.
-// Logging out is entirely this: stop presenting the token.
+// Signs out here at once and tells the server to refuse the token from now
+// on. Offline, or after a password change, there is nothing left to refuse.
 export function logout() {
+  if (localStorage.getItem(TOKEN_KEY)) {
+    fetchCandidateApi('/logout', { method: 'POST', keepalive: true }).catch(() => {});
+  }
   localStorage.removeItem(TOKEN_KEY);
   localStorage.removeItem(SESSION_KEY);
 }
@@ -227,11 +235,8 @@ export async function updateProfile({ name, avatar }) {
   return cacheSession(toSession(me));
 }
 
-// Real PUT /candidate/change-password. The backend does not invalidate the
-// existing JWT (stateless, no session store - see the endpoint's own
-// comment), so the caller (Profile.jsx) logs the candidate out immediately
-// after success as a client-side best practice, not because the old token
-// stops working.
+// Real PUT /candidate/change-password. Every token issued before the
+// change stops working, so the caller (Profile.jsx) signs the candidate out.
 export async function changePassword({ oldPassword, newPassword }) {
   return fetchCandidateApi('/change-password', {
     method: 'PUT',

@@ -45,7 +45,7 @@ def register_and_login(label: str):
     assert reg.status_code == 200, reg.text
     otp_doc = otps_collection.find_one({"email": email, "type": "candidate_registration"})
     otps_collection.update_one({"_id": otp_doc["_id"]}, {"$set": {"otp_hash": hashlib.sha256(b"123456").hexdigest()}})
-    assert client.post("/candidate/register/verify-otp", json={"email": email, "otp": "123456"}).status_code == 201
+    assert client.post("/candidate/register/verify-otp", json={"email": email, "signup_id": reg.json()["signup_id"], "otp": "123456"}).status_code == 201
     created_users.append(email)
     token = client.post("/candidate/login", json={"email": email, "password": password}).json()["access_token"]
     return {"Authorization": f"Bearer {token}"}, email, password

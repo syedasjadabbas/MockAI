@@ -111,6 +111,7 @@ admin_logs_collection = db["admin_logs"]
 admins_collection = db["admins"]
 admin_collection = admins_collection  # alias for backward compatibility
 otps_collection = db["otps"]
+revoked_tokens_collection = db["revoked_tokens"]  # signed-out sessions, stored as hashes
 categories_collection = db["categories"]
 questions_collection = db["questions"]
 mentors_collection = db["mentors"]
@@ -162,6 +163,7 @@ def init_db_indexes():
 
         # Expired e-mail codes (and pending sign-ups) are deleted automatically
         otps_collection.create_index([("expires_at", 1)], expireAfterSeconds=0, background=True)
+        revoked_tokens_collection.create_index([("expires_at", 1)], expireAfterSeconds=0, background=True)
 
         # Survey indexes (one survey per candidate per interview)
         surveys_collection.create_index([("interview_id", 1), ("user_id", 1)], unique=True, background=True)

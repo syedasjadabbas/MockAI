@@ -30,6 +30,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 
 from database import interviews_collection
 from middleware.candidate_auth import verify_candidate
+from services.safe_errors import without_raw_errors
 from services.evaluation_worker import evaluate_interview_job, recover_stuck_evaluation
 
 router = APIRouter()
@@ -119,5 +120,5 @@ def get_evaluation(interview_id: str, token_payload: dict = Depends(verify_candi
         interview = interviews_collection.find_one({"_id": interview["_id"]}) or interview
     return {
         "evaluation_status": interview.get("evaluation_status", "pending_evaluation"),
-        "evaluation": interview.get("evaluation"),
+        "evaluation": without_raw_errors(interview.get("evaluation")),
     }

@@ -181,10 +181,10 @@ def api_checks(blank_jpg):
     def login(label):
         email = f"camera.{label}.{int(time.time() * 1000)}@example.com"
         pw = "CameraTest123"
-        client.post("/candidate/register", json={"name": f"Camera {label}", "email": email, "password": pw, "confirm_password": pw})
+        reg = client.post("/candidate/register", json={"name": f"Camera {label}", "email": email, "password": pw, "confirm_password": pw})
         otp = otps_collection.find_one({"email": email, "type": "candidate_registration"})
         otps_collection.update_one({"_id": otp["_id"]}, {"$set": {"otp_hash": hashlib.sha256(b"123456").hexdigest()}})
-        client.post("/candidate/register/verify-otp", json={"email": email, "otp": "123456"})
+        client.post("/candidate/register/verify-otp", json={"email": email, "signup_id": reg.json()["signup_id"], "otp": "123456"})
         token = client.post("/candidate/login", json={"email": email, "password": pw}).json()["access_token"]
         return {"Authorization": f"Bearer {token}"}
 

@@ -4,6 +4,8 @@ from dotenv import load_dotenv
 # Read backend/.env (AI_PROFILE etc.) and switch Hugging Face to offline mode
 # when the profile's models are cached - both before any model library loads.
 load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env"))
+from utils.startup_checks import is_production, refuse_unsafe_production  # noqa: E402
+refuse_unsafe_production()
 from services.hf_cache import prefer_offline_hub  # noqa: E402
 prefer_offline_hub()
 
@@ -24,7 +26,7 @@ from utils.auth import hash_password
 
 # Set on the live server only: hides the API documentation and accepts calls
 # only from the real site addresses.
-IS_PRODUCTION = (os.getenv("ENVIRONMENT") or "").strip().lower() == "production"
+IS_PRODUCTION = is_production()
 
 app = FastAPI(
     title="Admin Panel API",
@@ -170,12 +172,20 @@ async def startup_event():
     try:
         # NFR 11 - delete recordings older than MEDIA_RETENTION_DAYS (only when set).
         try:
-            from services.media_retention import purge_expired_recordings, retention_days
+            from services.media_retention import purge_expired_recordings, retention_days, start_daily_purge
             purged = purge_expired_recordings()
+            start_daily_purge()
             if purged:
                 print(f"Startup check: deleted recordings of {purged} interview(s) older than {retention_days()} days")
         except Exception as purge_err:
             print(f"Recording retention notice: {purge_err}")
+        try:
+            from services.safe_errors import clean_stored_errors
+            cleaned = clean_stored_errors()
+            if cleaned:
+                print(f"Startup check: removed raw error texts from {cleaned} evaluation(s)")
+        except Exception as clean_err:
+            print(f"Stored error clean-up notice: {clean_err}")
         from services.evaluation_worker import recover_stuck_evaluations
         recovered = recover_stuck_evaluations(stale_minutes=0)
         if recovered:

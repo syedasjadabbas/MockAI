@@ -123,15 +123,16 @@ def run():
 
     # --- sign-up email ---
     reg = {"name": "<a/href=//evil.example>Click</a>", "email": f"sec-reg.{stamp}@example.com", "password": "Fresh-Pass-55", "confirm_password": "Fresh-Pass-55"}
-    expect(client.post("/candidate/register", json=reg).status_code == 200, "Sign-up works")
+    started = client.post("/candidate/register", json=reg)
+    expect(started.status_code == 200, "Sign-up works")
     expect("<a/href" not in sent[-1][1], "A link typed as a name is not sent as a link")
 
     # --- guessing codes in parallel ---
     def guess(i):
-        return client.post("/candidate/register/verify-otp", json={"email": reg["email"], "otp": f"{i:06d}"}).json()["detail"]
+        return client.post("/candidate/register/verify-otp", json={"email": reg["email"], "otp": f"{i:06d}", "signup_id": started.json()["signup_id"]}).json()["detail"]
     with ThreadPoolExecutor(16) as pool:
         replies = list(pool.map(guess, range(40)))
-    expect(sum("Invalid verification" in d for d in replies) <= 5, "40 guesses at once still count as at most 5")
+    expect(1 <= sum("Invalid verification" in d for d in replies) <= 5, "40 guesses at once still count as at most 5")
 
     # --- account discovery ---
     client.post("/candidate/forgot-password/send-otp", json={"email": user_email})

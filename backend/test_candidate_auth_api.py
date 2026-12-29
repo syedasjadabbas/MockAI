@@ -53,7 +53,7 @@ def test_candidate_auth():
     expect("otp_hash" in reg_otp_doc, "Registration OTP is stored hashed, never plaintext")
 
     # 1c. Invalid OTP verification fails
-    bad_verify_resp = client.post("/candidate/register/verify-otp", json={"email": email, "otp": "000000"})
+    bad_verify_resp = client.post("/candidate/register/verify-otp", json={"email": email, "signup_id": reg_resp.json()["signup_id"], "otp": "000000"})
     expect(bad_verify_resp.status_code == 400, "Invalid registration OTP is rejected with 400")
 
     # 1d. Valid OTP verification activates candidate account
@@ -65,7 +65,7 @@ def test_candidate_auth():
         {"$set": {"otp_hash": test_reg_hash, "attempts": 0}}
     )
 
-    verify_reg_resp = client.post("/candidate/register/verify-otp", json={"email": email, "otp": test_reg_otp})
+    verify_reg_resp = client.post("/candidate/register/verify-otp", json={"email": email, "signup_id": reg_resp.json()["signup_id"], "otp": test_reg_otp})
     expect(verify_reg_resp.status_code == 201, f"POST /candidate/register/verify-otp returns 201 (got {verify_reg_resp.status_code})")
     expect(verify_reg_resp.json().get("user_id") is not None, "Account created with valid user_id")
 
@@ -73,7 +73,7 @@ def test_candidate_auth():
     user_doc = users_collection.find_one({"email": email})
     expect(user_doc is not None, "User document exists in MongoDB users_collection")
     expect(user_doc["password"] != password, "Stored password is not plaintext")
-    expect(user_doc["password"].startswith("$2b$") or user_doc["password"].startswith("$2a$"), "Stored password is a bcrypt hash")
+    expect(user_doc["password"].startswith("$argon2id$"), "Stored password is an Argon2id hash")
     expect(user_doc["role"] == "user", "New candidate has role 'user' (matches existing schema convention)")
 
     # 3. Duplicate registration fails (account already exists)
@@ -179,7 +179,7 @@ def test_candidate_auth():
     other_otp_doc = otps_collection.find_one({"email": other_email, "type": "candidate_registration"})
     test_other_hash = hashlib.sha256(b"654321").hexdigest()
     otps_collection.update_one({"_id": other_otp_doc["_id"]}, {"$set": {"otp_hash": test_other_hash}})
-    other_verify = client.post("/candidate/register/verify-otp", json={"email": other_email, "otp": "654321"})
+    other_verify = client.post("/candidate/register/verify-otp", json={"email": other_email, "signup_id": other_reg.json()["signup_id"], "otp": "654321"})
     expect(other_verify.status_code == 201, "Second candidate registers and verifies fine (setup for ownership test)")
     other_user_doc = users_collection.find_one({"email": other_email})
 

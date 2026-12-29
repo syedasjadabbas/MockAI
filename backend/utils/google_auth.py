@@ -3,6 +3,8 @@ from fastapi import HTTPException, status
 from google.oauth2 import id_token as google_id_token
 from google.auth.transport import requests as google_requests
 
+from utils.startup_checks import is_production
+
 
 def verify_google_id_token(token_str: str) -> dict:
     """
@@ -29,7 +31,7 @@ def verify_google_id_token(token_str: str) -> dict:
         )
 
     # In automated test mode, support mock token format: mock-google-token:<sub_id>:<email>:<name>[:<avatar_url>]
-    if os.getenv("TESTING") == "1" and token_str.startswith("mock-google-token:"):
+    if os.getenv("TESTING") == "1" and not is_production() and token_str.startswith("mock-google-token:"):
         parts = token_str.split(":", 4)
         if len(parts) < 3:
             raise HTTPException(

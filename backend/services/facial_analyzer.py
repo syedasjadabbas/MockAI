@@ -1249,7 +1249,7 @@ class FacialAnalyzer:
             return summarize_face_movement(samples, activity, duration_seconds)
         except Exception as e:
             logger.warning(f"Face-movement analysis notice: {e}")
-            return {"status": "failed", "flags": [], "reason": str(e)[:200]}
+            return {"status": "failed", "flags": [], "reason": "Face movements could not be measured."}
 
     def check_presence(self, image_bytes: bytes) -> Dict:
         """Live single-frame check used during the interview: is exactly one

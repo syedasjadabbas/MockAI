@@ -3,22 +3,23 @@ Per-account login lockout - FR 2-03 ("prevent unauthorized login attempts")
 and NFR 8-02, test case TC-06 ("Multiple failed attempts -> Account
 protection triggered").
 
-The existing per-IP rate limiters in routes/candidate.py and routes/admin.py
-slow down a single client, but an attacker rotating IPs could still keep
-guessing one account's password. This adds protection on the account itself:
-after MAX_FAILED_ATTEMPTS consecutive wrong passwords the account is locked
-for LOCKOUT_MINUTES, regardless of which IP the attempts came from.
+The per-address limiter slows one client down, but an attacker with many
+addresses could keep guessing one account's password. After
+MAX_FAILED_ATTEMPTS wrong passwords in a row the account is locked for
+LOCKOUT_MINUTES, wherever the attempts came from.
+
+Every attempt is counted in the database BEFORE the password is checked, in
+one step, so sending many guesses at once cannot get past the limit.
 
 State lives on the account document itself (users or admins collection):
   failed_login_attempts: int
   locked_until: datetime | None
-so it survives restarts and is shared across worker processes, unlike the
-in-memory IP limiter.
 """
 import os
 from datetime import datetime, timedelta
 
 from fastapi import HTTPException, status
+from pymongo import ReturnDocument
 
 MAX_FAILED_ATTEMPTS = int(os.getenv("LOGIN_MAX_FAILED_ATTEMPTS", "5"))
 LOCKOUT_MINUTES = int(os.getenv("LOGIN_LOCKOUT_MINUTES", "15"))
@@ -42,33 +43,38 @@ def ensure_not_locked(account: dict) -> None:
         )
 
 
-def register_failed_attempt(collection, account: dict) -> bool:
+def count_login_attempt(collection, account: dict) -> dict:
     """
-    Records one failed password attempt. Returns True if this attempt
-    triggered a lock. A lock that has already expired starts a fresh count.
+    Counts one attempt and returns the updated account. Call it before
+    checking the password. Raises HTTP 423 if the account is locked. The
+    attempt that reaches the limit is still checked; it locks the account
+    unless the password turns out to be right (clear_failed_attempts).
     """
-    locked_until = account.get("locked_until")
-    previous = account.get("failed_login_attempts", 0) or 0
-    if isinstance(locked_until, datetime) and locked_until <= datetime.utcnow():
-        previous = 0
-
-    attempts = previous + 1
-    update = {"failed_login_attempts": attempts, "last_failed_login_at": datetime.utcnow()}
-    triggered = attempts >= MAX_FAILED_ATTEMPTS
-    if triggered:
-        update["locked_until"] = datetime.utcnow() + timedelta(minutes=LOCKOUT_MINUTES)
-        update["failed_login_attempts"] = 0
-    else:
-        update["locked_until"] = None
-
-    collection.update_one({"_id": account["_id"]}, {"$set": update})
-    return triggered
+    now = datetime.utcnow()
+    lock_expired = {"$eq": [{"$type": "$locked_until"}, "date"]}  # the filter only lets past dates through
+    counted = collection.find_one_and_update(
+        {"_id": account["_id"], "$or": [{"locked_until": None}, {"locked_until": {"$lte": now}}]},
+        [
+            {"$set": {
+                "failed_login_attempts": {"$add": [
+                    {"$cond": [lock_expired, 0, {"$ifNull": ["$failed_login_attempts", 0]}]}, 1]},
+                "last_login_attempt_at": now,
+            }},
+            {"$set": {"locked_until": {"$cond": [
+                {"$gte": ["$failed_login_attempts", MAX_FAILED_ATTEMPTS]},
+                now + timedelta(minutes=LOCKOUT_MINUTES), None]}}},
+        ],
+        return_document=ReturnDocument.AFTER,
+    )
+    if counted is None:
+        ensure_not_locked(collection.find_one({"_id": account["_id"]}) or {})
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password")
+    return counted
 
 
 def clear_failed_attempts(collection, account: dict) -> None:
     """Resets the counter after a successful login or a password reset."""
-    if account.get("failed_login_attempts") or account.get("locked_until"):
-        collection.update_one(
-            {"_id": account["_id"]},
-            {"$set": {"failed_login_attempts": 0, "locked_until": None}},
-        )
+    collection.update_one(
+        {"_id": account["_id"]},
+        {"$set": {"failed_login_attempts": 0, "locked_until": None}},
+    )

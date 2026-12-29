@@ -1,6 +1,7 @@
 import os
 import smtplib
 import socket
+import ssl
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from fastapi import HTTPException, status
@@ -46,14 +47,16 @@ def send_email(to_email: str, subject: str, html_content: str, sender_display_na
     msg.attach(MIMEText(html_content, "html"))
 
     server = None
+    # Python does not check the mail server's certificate unless told to.
+    tls = ssl.create_default_context()
     try:
         if smtp_port == 465:
-            server = smtplib.SMTP_SSL(smtp_server, smtp_port, timeout=15)
+            server = smtplib.SMTP_SSL(smtp_server, smtp_port, timeout=15, context=tls)
             server.ehlo()
         else:
             server = smtplib.SMTP(smtp_server, smtp_port, timeout=15)
             server.ehlo()
-            server.starttls()
+            server.starttls(context=tls)
             server.ehlo()
 
         server.login(sender_email, sender_password)
