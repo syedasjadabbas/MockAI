@@ -1,18 +1,20 @@
 """
 Final Production Acceptance Gate Test (Task 12E).
-Executes live, end-to-end production verification against Render:
-- Backend: https://mockai-backend-4gxp.onrender.com
-- Frontend: https://mockai-frontend-ybo1.onrender.com
-- MongoDB Atlas: cluster0.dn3rofl.mongodb.net
+Runs one whole interview from sign-up to results, as a candidate and an admin.
+
+How to run (from the backend folder):
+    python test_final_production_acceptance.py           private copy on this computer, test database
+    python test_final_production_acceptance.py --live    the real site; you type the e-mailed codes
+                                                      and your admin password
 
 Verifies:
-1. Candidate registration, OTP verification, login, JWT issuance
+1. Candidate registration, e-mailed code, login, JWT issuance
 2. Google Sign-In cryptographic rejection check
 3. Category & question retrieval with answer key stripping
 4. Fresh interview session creation
 5. Camera/mic video & audio WebM upload for all questions (3 spoken + video takes)
 6. Interview completion and background evaluation trigger
-7. Render background worker execution:
+7. Background worker execution:
    - Google Speech ASR transcription
    - BERT / DistilBERT semantic content evaluation
    - Speech delivery & fluency metrics (WPM, fillers, pauses)
@@ -22,30 +24,21 @@ Verifies:
    - Dynamic confidence & stress synthesis with facial signals
    - Explainable insights & coaching suggestions
    - Structured summary report & dimension score visual datasets
-8. MongoDB Atlas schema persistence & field integrity
+8. Saved interview: status, scores and owner
 9. Candidate ownership isolation (RBAC 404)
 10. Admin governance visibility (interviews feed, audit logs, results dossier)
 11. CORS preflight headers & production service health
 """
 
-import hashlib
 import json
 import os
-import sys
 import time
-from datetime import datetime, timezone
 from pathlib import Path
+
 import requests
 
-BACKEND_DIR = Path(__file__).resolve().parent
-if str(BACKEND_DIR) not in sys.path:
-    sys.path.insert(0, str(BACKEND_DIR))
-
-from database import otps_collection, interviews_collection, users_collection
-from bson import ObjectId
-
-PROD_URL = "https://mockai-backend-4gxp.onrender.com"
-FRONTEND_URL = "https://mockai-frontend-ybo1.onrender.com"
+import live_site
+from live_site import API, BACKEND_DIR, FRONTEND as FRONTEND_URL, LIVE
 
 # Candidate WebM sample files containing real camera video and microphone audio
 VIDEO_1 = BACKEND_DIR / "media/interviews/6a96c6df4fe22d4bad7fc5a7/6a884ae95deeec968f07461a/response.webm"
@@ -62,6 +55,17 @@ SPOKEN_ANSWERS = [
     "State management in modern frontend applications helps coordinate application data across multiple components using patterns like Redux, Zustand, or React Context.",
     "CSS Flexbox is designed for one-dimensional layouts along a row or column, while CSS Grid is designed for two-dimensional layouts with both rows and columns."
 ]
+
+
+# Good answers to questions this test may be given, by words in the question.
+MATCHING_ANSWERS = {
+    "css grid": "Flexbox lays items out in one dimension, along a row or a column. Grid works in two dimensions, with rows and columns together. "
+                "Use Flexbox for small parts like a menu, and use Grid for the whole page layout.",
+    "html, css and javascript": "HTML gives the page its structure and content. CSS controls how it looks, such as colours and layout. "
+                                "JavaScript adds behaviour, so the page can react when the user clicks.",
+    "react component": "A React component is a reusable piece of the user interface, written as a function that returns what to show. "
+                       "Props are the inputs a parent passes to it. They are read only, and the component shows different data depending on them.",
+}
 
 
 def prepare_candidate_video_with_speech(take_idx: int, text: str) -> str:
@@ -86,7 +90,8 @@ oFile.Close
 
     subprocess.run(["cscript", "//nologo", vbs_path], check=True)
 
-    base_videos = [VIDEO_1, VIDEO_2, VIDEO_3]
+    base_videos = [v for v in (VIDEO_1, VIDEO_2, VIDEO_3) if v.is_file()]
+    assert base_videos, "No sample video found in backend/media"
     base_video = base_videos[take_idx % len(base_videos)]
 
     cmd = [
@@ -117,8 +122,8 @@ def expect(condition: bool, msg: str):
 
 def run_acceptance_gate():
     print("=" * 80)
-    print("TASK 12E: FINAL PRODUCTION ACCEPTANCE GATE")
-    print(f"Backend Target:  {PROD_URL}")
+    print("END-TO-END ACCEPTANCE CHECK")
+    print(f"Backend Target:  {API}")
     print(f"Frontend Target: {FRONTEND_URL}")
     print("=" * 80)
 
@@ -126,14 +131,14 @@ def run_acceptance_gate():
     # 1. Health & CORS Verification
     # -------------------------------------------------------------------------
     print("\n>>> 1. PRODUCTION HEALTH & CORS VERIFICATION <<<")
-    h_res = requests.get(f"{PROD_URL}/health", timeout=15)
+    h_res = requests.get(f"{API}/health", timeout=15)
     expect(h_res.status_code == 200, "1.1 Backend /health returns 200 OK")
     expect(h_res.json().get("status") == "ok", "1.2 Backend reports system status == ok")
     expect(h_res.json().get("database") == "ok", "1.3 Backend reports database == ok")
 
     # CORS Preflight
     cors_res = requests.options(
-        f"{PROD_URL}/health",
+        f"{API}/health",
         headers={
             "Origin": FRONTEND_URL,
             "Access-Control-Request-Method": "POST",
@@ -152,70 +157,28 @@ def run_acceptance_gate():
     )
 
     # Frontend Availability
-    f_res = requests.get(FRONTEND_URL, timeout=15)
-    expect(f_res.status_code == 200, "1.7 Frontend static site returns 200 OK")
-    expect("<div id=\"root\"></div>" in f_res.text, "1.8 Frontend SPA root container mounted")
+    if LIVE:  # the private copy has no website
+        f_res = requests.get(FRONTEND_URL, timeout=15)
+        expect(f_res.status_code == 200, "1.7 Frontend static site returns 200 OK")
+        expect("<div id=\"root\"></div>" in f_res.text, "1.8 Frontend SPA root container mounted")
 
     # -------------------------------------------------------------------------
     # 2. Candidate Auth & Registration Lifecycle
     # -------------------------------------------------------------------------
     print("\n>>> 2. CANDIDATE AUTHENTICATION & SECURITY <<<")
-    ts = int(time.time() * 1000)
-    cand_email = f"prod.gate.{ts}@mockai.com"
-    cand_pass = "AcceptancePass2026!"
-    cand_name = "Acceptance Candidate Alpha"
-
-    reg_res = requests.post(
-        f"{PROD_URL}/candidate/register",
-        json={
-            "name": cand_name,
-            "email": cand_email,
-            "password": cand_pass,
-            "confirm_password": cand_pass,
-        },
-        timeout=15,
-    )
-    expect(reg_res.status_code == 200, "2.1 Candidate registration initiated on Render")
-
-    # Fetch OTP from MongoDB
-    time.sleep(2)
-    otp_record = otps_collection.find_one({"email": cand_email, "type": "candidate_registration"})
-    expect(otp_record is not None, "2.2 OTP securely generated in MongoDB Atlas")
-
-    test_otp = "849201"
-    otps_collection.update_one(
-        {"_id": otp_record["_id"]},
-        {"$set": {"otp_hash": hashlib.sha256(test_otp.encode()).hexdigest(), "expires_at": otp_record["expires_at"]}}
-    )
-
-    verify_res = requests.post(
-        f"{PROD_URL}/candidate/register/verify-otp",
-        json={"email": cand_email, "otp": test_otp},
-        timeout=15,
-    )
-    expect(verify_res.status_code == 201, "2.3 OTP verified successfully (HTTP 201)")
-
-    # Login
-    login_res = requests.post(
-        f"{PROD_URL}/candidate/login",
-        json={"email": cand_email, "password": cand_pass},
-        timeout=15,
-    )
-    expect(login_res.status_code == 200, "2.4 Candidate authenticated with password")
-    token = login_res.json().get("access_token")
-    expect(bool(token), "2.5 JWT cryptographic access token issued")
-    headers = {"Authorization": f"Bearer {token}"}
+    headers, cand_email = live_site.sign_up("Acceptance Candidate Alpha", "a")
+    expect(True, "2.1-2.5 Signed up, e-mailed code confirmed, logged in")
 
     # Google Auth Security Check
     google_bad = requests.post(
-        f"{PROD_URL}/candidate/auth/google",
+        f"{API}/candidate/auth/google",
         json={"id_token": "malformed.google.idtoken.signature"},
         timeout=15,
     )
     expect(google_bad.status_code in (400, 401), "2.6 Google OAuth2 token strictly validates signature")
 
     # Profile Check
-    me_res = requests.get(f"{PROD_URL}/candidate/me", headers=headers, timeout=15)
+    me_res = requests.get(f"{API}/candidate/me", headers=headers, timeout=15)
     expect(me_res.status_code == 200, "2.7 Candidate profile retrieved")
     expect(me_res.json().get("email") == cand_email, "2.8 Profile email matches authenticated candidate")
     expect("password" not in me_res.json(), "2.9 Password hash excluded from candidate payload")
@@ -224,21 +187,21 @@ def run_acceptance_gate():
     # 3. Interview Setup & Question Retrieval
     # -------------------------------------------------------------------------
     print("\n>>> 3. INTERVIEW SETUP & DOMAIN RETRIEVAL <<<")
-    cat_res = requests.get(f"{PROD_URL}/candidate/categories", headers=headers, timeout=15)
+    cat_res = requests.get(f"{API}/candidate/categories", headers=headers, timeout=15)
     expect(cat_res.status_code == 200 and len(cat_res.json()) > 0, "3.1 Domain categories retrieved")
     category = cat_res.json()[0]
     cat_id = category.get("id") or str(category.get("_id"))
     role_name = category.get("name")
     print(f"      Selected domain: {role_name} (ID: {cat_id})")
 
-    q_res = requests.get(f"{PROD_URL}/candidate/categories/{cat_id}/questions", headers=headers, timeout=15)
+    q_res = requests.get(f"{API}/candidate/categories/{cat_id}/questions", headers=headers, timeout=15)
     expect(q_res.status_code == 200 and len(q_res.json()) > 0, "3.2 Category questions retrieved")
     first_q = q_res.json()[0]
     expect("expected_answer" not in first_q and "rubric" not in first_q, "3.3 Answer key stripped from candidate view")
 
     # Start Interview
     start_res = requests.post(
-        f"{PROD_URL}/candidate/interviews",
+        f"{API}/candidate/interviews",
         json={"category_id": cat_id, "role": role_name, "type": "technical"},
         headers=headers,
         timeout=15,
@@ -249,7 +212,7 @@ def run_acceptance_gate():
     questions = interview["questions"]
     expect(interview.get("status") == "In Progress", "3.5 Interview status == 'In Progress'")
     # NFR 10: recordings are only accepted after consent is stored
-    requests.post(f"{PROD_URL}/candidate/interviews/{interview_id}/consent",
+    requests.post(f"{API}/candidate/interviews/{interview_id}/consent",
                   json={"microphone": True, "camera": True}, headers=headers, timeout=15)
     expect(interview.get("evaluation_status") == "pending_evaluation", "3.6 Evaluation status == 'pending_evaluation'")
     print(f"      Initialized Interview ID: {interview_id} with {len(questions)} questions.")
@@ -259,24 +222,30 @@ def run_acceptance_gate():
     # -------------------------------------------------------------------------
     print("\n>>> 4. MEDIA UPLOAD (REAL SPOKEN VIDEO RECORDINGS) <<<")
     takes_to_submit = min(3, len(questions))
+    answered_well = set()
 
     for idx in range(takes_to_submit):
         q_item = questions[idx]
         qid = q_item["question_id"]
-        answer_text = SPOKEN_ANSWERS[idx % len(SPOKEN_ANSWERS)]
+        question = q_item["question_text"].lower()
+        answer_text = next((a for words, a in MATCHING_ANSWERS.items() if words in question), None)
+        if answer_text:
+            answered_well.add(qid)
+        else:
+            answer_text = SPOKEN_ANSWERS[idx % len(SPOKEN_ANSWERS)]
         print(f"      Generating real candidate video + speech Take {idx+1}/{takes_to_submit}...")
         vfile_path = prepare_candidate_video_with_speech(idx, answer_text)
         vfile = Path(vfile_path)
         print(f"      Uploading Take {idx+1}/{takes_to_submit} for Question {qid} ({vfile.name}, {vfile.stat().st_size} bytes)...")
         with open(vfile, "rb") as vf:
             upload_res = requests.post(
-                f"{PROD_URL}/candidate/interviews/{interview_id}/responses/{qid}/media",
+                f"{API}/candidate/interviews/{interview_id}/responses/{qid}/media",
                 headers=headers,
                 files={"file": ("response.webm", vf, "video/webm")},
                 data={"duration_seconds": 15.0},
                 timeout=60,
             )
-        expect(upload_res.status_code == 200, f"4.{idx+1} Video Take {idx+1} successfully uploaded to Render")
+        expect(upload_res.status_code == 200, f"4.{idx+1} Video Take {idx+1} successfully uploaded")
         u_data = upload_res.json()
         recorded_takes = [r for r in u_data.get("responses", []) if r.get("question_id") == qid and r.get("status") == "recorded"]
         expect(len(recorded_takes) > 0, f"4.{idx+1} Media storage confirmed for Take {idx+1} (recorded status)")
@@ -285,18 +254,18 @@ def run_acceptance_gate():
     # 5. Interview Finalization & Background Evaluation Trigger
     # -------------------------------------------------------------------------
     print("\n>>> 5. COMPLETION & ASYNCHRONOUS EVALUATION WORKER <<<")
-    comp_res = requests.post(f"{PROD_URL}/candidate/interviews/{interview_id}/complete", headers=headers, timeout=15)
+    comp_res = requests.post(f"{API}/candidate/interviews/{interview_id}/complete", headers=headers, timeout=15)
     expect(comp_res.status_code == 200, "5.1 Interview marked complete by candidate")
 
     eval_start_res = requests.post(
-        f"{PROD_URL}/candidate/interviews/{interview_id}/evaluation/start",
+        f"{API}/candidate/interviews/{interview_id}/evaluation/start",
         headers=headers,
         timeout=15,
     )
     expect(eval_start_res.status_code == 200, "5.2 Asynchronous evaluation worker triggered")
 
     # Polling
-    print("      Polling Render background worker for completion...")
+    print("      Polling Background worker for completion...")
     max_wait = 240
     interval = 6
     elapsed = 0
@@ -306,19 +275,19 @@ def run_acceptance_gate():
         time.sleep(interval)
         elapsed += interval
         try:
-            p_res = requests.get(f"{PROD_URL}/candidate/interviews/{interview_id}/evaluation", headers=headers, timeout=20)
+            p_res = requests.get(f"{API}/candidate/interviews/{interview_id}/evaluation", headers=headers, timeout=20)
             if p_res.status_code != 200:
                 print(f"      [Wait {elapsed}s] Transient status {p_res.status_code} while worker busy, retrying...")
                 continue
             p_data = p_res.json()
             curr_status = p_data.get("evaluation_status")
-            print(f"      [Wait {elapsed}s] Evaluation status on Render: {curr_status}")
+            print(f"      [Wait {elapsed}s] Evaluation status: {curr_status}")
 
             if curr_status == "completed":
                 evaluation_doc = p_data.get("evaluation")
                 break
             elif curr_status == "failed":
-                raise RuntimeError(f"Evaluation worker failed on Render: {p_data.get('evaluation', {}).get('failed_reason')}")
+                raise RuntimeError(f"Evaluation worker failed: {p_data.get('evaluation', {}).get('failed_reason')}")
         except requests.exceptions.RequestException as re:
             print(f"      [Wait {elapsed}s] Polling retry notice ({re}), continuing...")
             continue
@@ -351,6 +320,11 @@ def run_acceptance_gate():
     print(f"      [NLP Evaluation] Score: {nlp_eval.get('content_score')}%, Status: {nlp_eval.get('status')}")
     expect(nlp_eval.get("status") == "completed", "6.5 BERT/DistilBERT semantic NLP status == 'completed'")
     expect("covered_concepts" in nlp_eval or "concept_coverage_score" in nlp_eval, "6.7 Concept rubric coverage generated")
+
+    for q in per_questions:
+        if q.get("question_id") in answered_well:
+            score = q["text_analysis"]["content_score"]
+            expect(score >= 50, f"6.7b A good answer gets a good score ({score}%)")
 
     # 6C: FFmpeg Normalization, YuNet Face Detection, Emotion-FERPlus
     facial_eval = evaluated_take.get("facial_analysis", {})
@@ -409,66 +383,43 @@ def run_acceptance_gate():
     expect("performance_overview" in summary_rep, "6.29 Structured summary report performance overview compiled")
 
     # -------------------------------------------------------------------------
-    # 7. MongoDB Atlas Persistence & Verification
+    # 7. Saved Interview
     # -------------------------------------------------------------------------
-    print("\n>>> 7. MONGODB ATLAS PERSISTENCE VERIFICATION <<<")
-    db_doc = interviews_collection.find_one({"_id": ObjectId(interview_id)})
-    expect(db_doc is not None, "7.1 Interview document present in MongoDB Atlas")
-    expect(db_doc.get("status") == "Completed", "7.2 MongoDB status == 'Completed'")
-    expect(db_doc.get("evaluation_status") == "completed", "7.3 MongoDB evaluation_status == 'completed'")
-    expect(db_doc.get("score") == overall_score, "7.4 Top-level denormalized score matches aggregate")
-    expect(db_doc.get("confidence") == confidence_score, "7.5 Top-level denormalized confidence matches aggregate")
-    expect(db_doc.get("stress") == stress_level, "7.6 Top-level denormalized stress matches aggregate")
-    expect(db_doc.get("user_id") == str(users_collection.find_one({"email": cand_email})["_id"]), "7.7 Candidate owner user_id correctly assigned")
+    print("\n>>> 7. SAVED INTERVIEW <<<")
+    saved = requests.get(f"{API}/candidate/interviews/{interview_id}", headers=headers, timeout=15)
+    expect(saved.status_code == 200, "7.1 Owner can open the saved interview")
+    expect(saved.json().get("status") == "Completed", "7.2 Saved status == 'Completed'")
+    expect(saved.json().get("evaluation_status") == "completed", "7.3 Saved evaluation_status == 'completed'")
 
     # -------------------------------------------------------------------------
     # 8. Security & Candidate Ownership Isolation (RBAC 404)
     # -------------------------------------------------------------------------
     print("\n>>> 8. SECURITY & RBAC ISOLATION VERIFICATION <<<")
-    # Register Candidate B
-    cand_b_email = f"prod.gate.b.{ts}@mockai.com"
-    requests.post(
-        f"{PROD_URL}/candidate/register",
-        json={"name": "Candidate B", "email": cand_b_email, "password": cand_pass, "confirm_password": cand_pass},
-        timeout=15,
-    )
-    time.sleep(1)
-    otp_b = otps_collection.find_one({"email": cand_b_email, "type": "candidate_registration"})
-    otps_collection.update_one({"_id": otp_b["_id"]}, {"$set": {"otp_hash": hashlib.sha256(b"654321").hexdigest()}})
-    requests.post(f"{PROD_URL}/candidate/register/verify-otp", json={"email": cand_b_email, "otp": "654321"}, timeout=15)
-    login_b = requests.post(f"{PROD_URL}/candidate/login", json={"email": cand_b_email, "password": cand_pass}, timeout=15)
-    token_b = login_b.json().get("access_token")
-    headers_b = {"Authorization": f"Bearer {token_b}"}
+    headers_b, _ = live_site.sign_up("Candidate B", "b")
 
-    cross_view = requests.get(f"{PROD_URL}/candidate/interviews/{interview_id}", headers=headers_b, timeout=15)
+    cross_view = requests.get(f"{API}/candidate/interviews/{interview_id}", headers=headers_b, timeout=15)
     expect(cross_view.status_code == 404, "8.1 Candidate B blocked with 404 Not Found from viewing Candidate A interview")
 
-    cross_eval = requests.get(f"{PROD_URL}/candidate/interviews/{interview_id}/evaluation", headers=headers_b, timeout=15)
+    cross_eval = requests.get(f"{API}/candidate/interviews/{interview_id}/evaluation", headers=headers_b, timeout=15)
     expect(cross_eval.status_code == 404, "8.2 Candidate B blocked with 404 Not Found from viewing Candidate A evaluation")
 
     # Candidate token on Admin endpoints
-    cand_admin = requests.get(f"{PROD_URL}/admin/interviews", headers=headers, timeout=15)
+    cand_admin = requests.get(f"{API}/admin/interviews", headers=headers, timeout=15)
     expect(cand_admin.status_code in (401, 403), "8.3 Candidate token strictly rejected from Admin endpoints")
 
     # Unauthenticated request
-    no_auth = requests.get(f"{PROD_URL}/candidate/interviews", timeout=15)
+    no_auth = requests.get(f"{API}/candidate/interviews", timeout=15)
     expect(no_auth.status_code == 401, "8.4 Unauthenticated request strictly rejected with 401 Unauthorized")
 
     # -------------------------------------------------------------------------
     # 9. Admin Oversight & Visibility
     # -------------------------------------------------------------------------
     print("\n>>> 9. ADMIN OVERSIGHT & GOVERNANCE <<<")
-    admin_login = requests.post(
-        f"{PROD_URL}/admin/login",
-        json={"email": "admin@mockai.com", "password": "admin123"},
-        timeout=15,
-    )
-    expect(admin_login.status_code == 200, "9.1 Admin logged in with administrative credentials")
-    admin_token = admin_login.json().get("token") or admin_login.json().get("access_token")
-    admin_headers = {"Authorization": f"Bearer {admin_token}"}
+    admin_headers = live_site.admin_sign_in()
+    expect(True, "9.1 Admin signed in with password and e-mailed code")
 
     # Admin global interviews feed
-    admin_feed = requests.get(f"{PROD_URL}/admin/interviews", headers=admin_headers, timeout=15)
+    admin_feed = requests.get(f"{API}/admin/interviews", headers=admin_headers, timeout=15)
     expect(admin_feed.status_code == 200, "9.2 Admin retrieved global interviews feed")
     feed_items = admin_feed.json()
     matching_item = next((item for item in feed_items if item.get("id") == interview_id or item.get("_id") == interview_id), None)
@@ -476,28 +427,30 @@ def run_acceptance_gate():
     expect(matching_item.get("status") == "Completed", "9.4 Admin sees Completed interview status")
 
     # Admin results dossier
-    admin_res = requests.get(f"{PROD_URL}/admin/interviews/{interview_id}", headers=admin_headers, timeout=15)
+    admin_res = requests.get(f"{API}/admin/interviews/{interview_id}", headers=admin_headers, timeout=15)
     expect(admin_res.status_code == 200, "9.5 Admin retrieved detailed evaluation dossier")
     dossier = admin_res.json()
     expect(dossier.get("score") == overall_score, "9.6 Admin evaluation dossier matches canonical score")
+    expect(dossier.get("confidence") == confidence_score, "9.6b Confidence matches")
+    expect(dossier.get("stress") == stress_level, "9.6c Stress level matches")
 
     # Admin completed results table
-    admin_results = requests.get(f"{PROD_URL}/admin/results", headers=admin_headers, timeout=15)
+    admin_results = requests.get(f"{API}/admin/results", headers=admin_headers, timeout=15)
     expect(admin_results.status_code == 200, "9.7 Admin retrieved completed results list")
     matching_result = next((item for item in admin_results.json() if item.get("id") == interview_id or item.get("_id") == interview_id), None)
     expect(matching_result is not None, f"9.8 Interview {interview_id} visible in Admin results ledger")
 
     # Admin candidate list
-    admin_users = requests.get(f"{PROD_URL}/admin/users", headers=admin_headers, timeout=15)
+    admin_users = requests.get(f"{API}/admin/users", headers=admin_headers, timeout=15)
     expect(admin_users.status_code == 200, "9.9 Admin retrieved registered candidates roster")
 
     # Admin audit logs
-    admin_logs = requests.get(f"{PROD_URL}/admin/logs", headers=admin_headers, timeout=15)
+    admin_logs = requests.get(f"{API}/admin/logs", headers=admin_headers, timeout=15)
     expect(admin_logs.status_code == 200, "9.10 Admin audit trail accessible and logging events")
 
     print("\n" + "=" * 80)
-    print("ALL 35 PRODUCTION ACCEPTANCE GATE CHECKS PASSED (100%)!")
-    print(f"Final Live Evaluated Interview ID: {interview_id}")
+    print("ALL ACCEPTANCE CHECKS PASSED")
+    print(f"Interview ID: {interview_id}")
     print(f"Overall Composite Score: {overall_score}%")
     print(f"Confidence: {confidence_score}% (Stress: {stress_level})")
     print(f"Trimodal Vision Modality: ACTIVE (status: available)")
@@ -506,4 +459,8 @@ def run_acceptance_gate():
 
 
 if __name__ == "__main__":
-    run_acceptance_gate()
+    try:
+        live_site.start()
+        run_acceptance_gate()
+    finally:
+        live_site.finish()

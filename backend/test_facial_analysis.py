@@ -155,7 +155,7 @@ def run_tests():
         expected_answer="Virtual DOM is an in-memory representation of real DOM.",
         tags=["react", "frontend"],
         difficulty="Medium",
-        transcript="React uses a virtual DOM to optimize UI updates by diffing nodes.",
+        transcript="The virtual DOM is a representation of the real DOM that React keeps in memory. It compares the two and updates only what changed.",
         duration_seconds=30.0,
         media_url=real_video_path,
     )
@@ -188,6 +188,13 @@ def run_tests():
     assert q_eval["text_analysis"]["status"] == "completed"
     assert q_eval["text_analysis"]["content_score"] > 0
     assert len(q_eval["text_analysis"]["covered_concepts"]) > 0
+    # Repeating the question's own words is not credit for the model answer.
+    from services.nlp_analyzer import analyze_transcript
+    vague = analyze_transcript(
+        "Explain the concept of React Virtual DOM.", "Virtual DOM is an in-memory representation of real DOM.",
+        ["react", "frontend"], "Medium", "React uses a virtual DOM to optimize UI updates by diffing nodes.")
+    assert vague["covered_concepts"] == [], vague["covered_concepts"]
+    assert vague["content_score"] < q_eval["text_analysis"]["content_score"]
     print(f"  PASS: NLP score: {q_eval['text_analysis']['content_score']}%, Covered: {q_eval['text_analysis']['covered_concepts']}")
 
     # -------------------------------------------------------------------------
